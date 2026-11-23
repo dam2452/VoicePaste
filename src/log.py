@@ -7,6 +7,8 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from src.hotkeys import label as hotkey_label
+
 if sys.platform == "win32":
     import io
     _utf8_stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
@@ -81,18 +83,17 @@ def startup_banner() -> None:
     table.add_column(style="bold cyan")
     table.add_column(style="white")
 
-    bindings = [
-        ("Shift+V", "Start / stop voice recording"),
-        ("Shift+Y", "Transcribe YouTube URL from clipboard"),
-        ("Shift+F", "Transcribe audio/video file from clipboard"),
-        ("Shift+K", "Concatenate files"),
-        ("Shift+L", "Read clipboard aloud / Stop"),
-        ("Shift+R", "Summarize & read aloud / Stop"),
-        ("Shift+S", "Summarize clipboard"),
-        ("Ctrl+C", "Quit"),
-    ]
-    for key, desc in bindings:
-        table.add_row(key, desc)
+    for action, desc in (
+        ("voice", "Start / stop voice recording"),
+        ("youtube", "Transcribe YouTube URL from clipboard"),
+        ("file", "Transcribe audio/video file from clipboard"),
+        ("concat", "Concatenate files"),
+        ("tts", "Read clipboard aloud / Stop"),
+        ("tts_summarize", "Summarize & read aloud / Stop"),
+        ("summarize", "Summarize clipboard"),
+    ):
+        table.add_row(hotkey_label(action), desc)
+    table.add_row("Ctrl+C", "Quit")
 
     panel = Panel(
         table,

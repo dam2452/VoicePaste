@@ -7,6 +7,8 @@ from PIL import (
 )
 import pystray
 
+from src.hotkeys import label
+
 
 class TrayIcon:
     def __init__(
@@ -226,37 +228,37 @@ class TrayIcon:
                 pystray.MenuItem(self._get_model_location, lambda: None, enabled=False),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem(
-                    "Record (Shift+V)",
+                    f"Record ({label('voice')})",
                     self._toggle_recording_action,
                     enabled=bool(self.on_toggle_recording),
                 ),
                 pystray.MenuItem(
-                    "Transcribe YouTube URL... (Shift+Y)",
+                    f"Transcribe YouTube URL... ({label('youtube')})",
                     self._transcribe_youtube_action,
                     enabled=bool(self.on_transcribe_youtube),
                 ),
                 pystray.MenuItem(
-                    "Transcribe File... (Shift+F)",
+                    f"Transcribe File... ({label('file')})",
                     self._transcribe_file_action,
                     enabled=bool(self.on_transcribe_file),
                 ),
                 pystray.MenuItem(
-                    "File Concatenator... (Shift+K)",
+                    f"File Concatenator... ({label('concat')})",
                     self._file_concatenator_action,
                     enabled=bool(self.on_file_concatenator),
                 ),
                 pystray.MenuItem(
-                    "Read Aloud (Shift+L)",
+                    f"Read Aloud ({label('tts')})",
                     self._tts_action,
                     enabled=bool(self.on_tts),
                 ),
                 pystray.MenuItem(
-                    "Summarize & Read (Shift+R)",
+                    f"Summarize & Read ({label('tts_summarize')})",
                     self._tts_summarize_action,
                     enabled=bool(self.on_tts_summarize),
                 ),
                 pystray.MenuItem(
-                    "Summarize (Shift+S)",
+                    f"Summarize ({label('summarize')})",
                     self._summarize_action,
                     enabled=bool(self.on_summarize),
                 ),

@@ -8,7 +8,10 @@ from typing import (
     runtime_checkable,
 )
 
-from src.core.dtos import AudioData, CacheEntry
+from src.core.dtos import (
+    AudioData,
+    CacheEntry,
+)
 
 
 @runtime_checkable
@@ -88,6 +91,6 @@ class ISummarizer(Protocol):
 
 @runtime_checkable
 class IHotkeyManager(Protocol):
-    def bind_shift(self, key_char: str, callback: Callable[[], None]) -> None: ...
+    def bind(self, key_char: str, callback: Callable[[], None]) -> None: ...
     def start(self) -> None: ...
     def stop(self) -> None: ...

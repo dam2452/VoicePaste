@@ -1,6 +1,6 @@
 import argparse
-from pathlib import Path
 import os
+from pathlib import Path
 import sys
 import threading
 from typing import (
@@ -25,7 +25,10 @@ def _setup_cuda_dlls() -> None:
         import nvidia  # noqa: F401  pylint: disable=import-outside-toplevel
     except ImportError:
         return
-    base = Path(nvidia.__file__).parent
+    paths = list(getattr(nvidia, '__path__', []) or [])
+    if not paths:
+        return
+    base = Path(paths[0])
     for pkg in base.iterdir():
         bin_dir = pkg / 'bin'
         if bin_dir.is_dir():
@@ -49,6 +52,7 @@ from src.env_config import (
     get as env_get,
     load_env,
 )
+from src.hotkeys import KEYS
 from src.infrastructure.ai.faster_whisper_transcriber import FasterWhisperTranscriber
 from src.infrastructure.ai.summarizer import (
     GeminiSummarizerBackend,
@@ -278,13 +282,13 @@ def main() -> None:
     )
 
     hotkeys = HotkeyManager()
-    hotkeys.bind_shift('v', voice_uc.toggle)
-    hotkeys.bind_shift('y', lambda: threading.Thread(target=record_yt_uc.execute, daemon=True).start())
-    hotkeys.bind_shift('f', lambda: threading.Thread(target=file_uc.execute, daemon=True).start())
-    hotkeys.bind_shift('k', lambda: threading.Thread(target=concat_uc.execute, daemon=True).start())
-    hotkeys.bind_shift('l', lambda: threading.Thread(target=tts_uc.toggle, daemon=True).start())
-    hotkeys.bind_shift('r', lambda: threading.Thread(target=tts_summarize_uc.toggle, daemon=True).start())
-    hotkeys.bind_shift('s', lambda: threading.Thread(target=summarize_uc.execute, daemon=True).start())
+    hotkeys.bind(KEYS['voice'], voice_uc.toggle)
+    hotkeys.bind(KEYS['youtube'], record_yt_uc.execute)
+    hotkeys.bind(KEYS['file'], file_uc.execute)
+    hotkeys.bind(KEYS['concat'], concat_uc.execute)
+    hotkeys.bind(KEYS['tts'], tts_uc.toggle)
+    hotkeys.bind(KEYS['tts_summarize'], tts_summarize_uc.toggle)
+    hotkeys.bind(KEYS['summarize'], summarize_uc.execute)
 
     log.startup_banner()
 

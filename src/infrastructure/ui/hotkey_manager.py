@@ -1,16 +1,62 @@
-from typing import Callable, Dict, Optional, Set
+import ctypes
+import sys
+import threading
+from typing import (
+    Callable,
+    Dict,
+    FrozenSet,
+    Hashable,
+    Optional,
+    Set,
+)
 
 from pynput import keyboard
+
+from src import log
+
+CTRL = 'ctrl'
+CMD = 'cmd'
+ALT = 'alt'
+SHIFT = 'shift'
+
+_REQUIRED: FrozenSet[str] = frozenset({CTRL, CMD})
+_VK = {
+    CTRL: (0x11,),
+    CMD: (0x5B, 0x5C),
+    ALT: (0x12,),
+    SHIFT: (0x10,),
+}
+_TRACKED = {
+    CTRL: frozenset({keyboard.Key.ctrl, keyboard.Key.ctrl_r}),
+    CMD: frozenset({keyboard.Key.cmd, keyboard.Key.cmd_l, keyboard.Key.cmd_r}),
+    ALT: frozenset({keyboard.Key.alt, keyboard.Key.alt_r, keyboard.Key.alt_gr}),
+    SHIFT: frozenset({keyboard.Key.shift, keyboard.Key.shift_r}),
+}
+
+
+def _async_modifiers() -> Set[str]:
+    user32 = ctypes.windll.user32
+    return {family for family, vks in _VK.items() if any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in vks)}
+
+
+def _tracked_modifiers(held: Set) -> FrozenSet[str]:
+    return frozenset(family for family, keys in _TRACKED.items() if held & keys)
+
+
+def _modifiers_down(held: Set) -> FrozenSet[str]:
+    if sys.platform == 'win32':
+        return frozenset(_async_modifiers())
+    return _tracked_modifiers(held)
 
 
 class HotkeyManager:
     def __init__(self) -> None:
         self._bindings: Dict[str, Callable[[], None]] = {}
-        self._triggered: Set[str] = set()
-        self._current_keys: Set = set()
+        self._pressed: Set[Hashable] = set()
+        self._held: Set = set()
         self._listener: Optional[keyboard.Listener] = None
 
-    def bind_shift(self, key_char: str, callback: Callable[[], None]) -> None:
+    def bind(self, key_char: str, callback: Callable[[], None]) -> None:
         self._bindings[key_char.lower()] = callback
 
     def start(self) -> None:
@@ -26,40 +72,39 @@ class HotkeyManager:
 
     def _on_press(self, key) -> None:
         try:
-            self._current_keys.add(key)
-            if not self._has_shift():
+            self._held.add(key)
+            if _modifiers_down(self._held) != _REQUIRED:
+                self._pressed.clear()
                 return
-            char = self._pressed_char()
-            if char and char in self._bindings and char not in self._triggered:
-                self._triggered.add(char)
-                self._bindings[char]()
-        except Exception:  # pylint: disable=broad-exception-caught
-            pass
+            callback = self._callback_for(key)
+            if callback is not None:
+                self._pressed.add(self._key_id(key))
+                threading.Thread(target=callback, daemon=True).start()
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.error(f"Hotkey press handler error: {e}")
 
     def _on_release(self, key) -> None:
         try:
-            self._current_keys.discard(key)
-            if not self._has_shift():
-                self._triggered.clear()
-            else:
-                released_char = self._key_char(key)
-                if released_char:
-                    self._triggered.discard(released_char)
-        except Exception:  # pylint: disable=broad-exception-caught
-            pass
+            self._held.discard(key)
+            self._pressed.discard(self._key_id(key))
+            if _modifiers_down(self._held) != _REQUIRED:
+                self._pressed.clear()
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.error(f"Hotkey release handler error: {e}")
 
-    def _has_shift(self) -> bool:
-        return any(k in (keyboard.Key.shift, keyboard.Key.shift_r) for k in self._current_keys)
-
-    def _pressed_char(self) -> Optional[str]:
-        for k in self._current_keys:
-            c = self._key_char(k)
-            if c:
-                return c
+    def _callback_for(self, key) -> Optional[Callable[[], None]]:
+        key_id = self._key_id(key)
+        if key_id in self._pressed:
+            return None
+        for letter, callback in self._bindings.items():
+            if key_id in (ord(letter.upper()), letter):
+                return callback
         return None
 
     @staticmethod
-    def _key_char(key) -> Optional[str]:
-        if hasattr(key, 'char') and key.char:
-            return key.char.lower()
-        return None
+    def _key_id(key) -> Hashable:
+        vk = getattr(key, 'vk', None)
+        if vk is not None:
+            return vk
+        char = getattr(key, 'char', None)
+        return char.lower() if isinstance(char, str) and char else key

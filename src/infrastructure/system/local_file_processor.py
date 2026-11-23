@@ -5,9 +5,9 @@ from typing import Optional
 
 from scipy.io import wavfile
 
-from src.core.dtos import AudioData
-from src.audio_utils import normalize_audio
 from src import log
+from src.audio_utils import normalize_audio
+from src.core.dtos import AudioData
 
 
 class LocalFileProcessor:
@@ -45,11 +45,14 @@ class LocalFileProcessor:
         try:
             if ext in self._SUPPORTED_VIDEO or ext != '.wav':
                 log.audio_info(f"Extracting audio with FFmpeg: {filename}")
+                timeout = max(300, 2 * file_path.stat().st_size // (1024 * 1024))
                 result = subprocess.run(
-                    ['ffmpeg', '-i', str(file_path), '-vn', '-acodec', 'pcm_s16le',
-                     '-ar', '16000', '-ac', '1', '-y', str(temp_wav)],
+                    [
+                        'ffmpeg', '-i', str(file_path), '-vn', '-acodec', 'pcm_s16le',
+                        '-ar', '16000', '-ac', '1', '-y', str(temp_wav),
+                    ],
                     capture_output=True, text=True, encoding='utf-8', errors='replace',
-                    timeout=300, check=False,
+                    timeout=timeout, check=False,
                 )
                 if result.returncode != 0:
                     log.error(f"FFmpeg error: {result.stderr[:200]}")
@@ -76,7 +79,8 @@ class LocalFileProcessor:
             return AudioData(data=audio, sample_rate=sample_rate, source_name=filename)
 
         except subprocess.TimeoutExpired:
-            log.error("FFmpeg timeout - file too large or processing error")
+            log.error(f"FFmpeg timeout after {timeout}s - file too large or FFmpeg stalled")
+            self.cleanup()
             return None
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"File processing error: {e}")

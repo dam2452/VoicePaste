@@ -5,17 +5,17 @@
 
 Voice-to-text application with real-time transcription, TTS playback, and automatic clipboard integration.
 
-**Press Shift+V, speak, press Shift+V again - your text is ready to paste.**
+**Press Ctrl+Win+V, speak, press Ctrl+Win+V again - your text is ready to paste.**
 
 ## ✨ Features
 
-- **Voice recording** - Simple Shift+V hotkey to start/stop recording
-- **YouTube transcription** - Press Shift+Y to transcribe YouTube videos from clipboard
-- **Local file transcription** - Press Shift+F to transcribe audio/video files from clipboard
-- **Read aloud (TTS)** - Press Shift+L to listen to clipboard content, press again to stop
-- **Summarize** - Press Shift+S to summarize clipboard content via LLM
+- **Voice recording** - Simple Ctrl+Win+V hotkey to start/stop recording
+- **YouTube transcription** - Press Ctrl+Win+Y to transcribe YouTube videos from clipboard
+- **Local file transcription** - Press Ctrl+Win+F to transcribe audio/video files from clipboard
+- **Read aloud (TTS)** - Press Ctrl+Win+L to listen to clipboard content, press again to stop
+- **Summarize** - Press Ctrl+Win+S to summarize clipboard content via LLM
 - **Batch processing** - Select and transcribe multiple files at once, each cached separately
-- **File Concatenator** - Press Shift+K to concatenate source files for LLM context
+- **File Concatenator** - Press Ctrl+Win+K to concatenate source files for LLM context
 - **Real-time transcription** - Using OpenAI Whisper Turbo model
 - **GPU acceleration** - CUDA support for fast transcription (CPU fallback available)
 - **Automatic clipboard** - Transcribed text instantly available for pasting
@@ -31,44 +31,38 @@ Voice-to-text application with real-time transcription, TTS playback, and automa
 
 ### 🪟 Windows
 
-> Wymagany Python **3.14** (starsze 3.12 również działa, ale 3.14 jest obecnie domyślne).
-> FFmpeg musi być w PATH (`winget install ffmpeg`).
+Wymagane uprzednio: Python **3.13** lub **3.14** (z python.org, z opcja `Add python.exe to PATH`), sterownik NVIDIA, Git.
 
 ```bash
-# 1. Sprawdz Python
-python --version   # 3.14+
+# 1. Sprawdz wersje
+python --version    # 3.13 albo 3.14
+git --version
 
-# 2. Instalacja FFmpeg (jesli brak)
+# 2. FFmpeg - tylko jesli `ffmpeg -version` nie dziala.
+#    Po instalacji zamknij wszystkie okna terminala i otworz nowe.
 winget install ffmpeg
 
-# 3. Setup projektu
-git clone https://github.com/yourusername/AIToys.git
-cd AIToys
+# 3. Projekt
+git clone https://github.com/dam2452/VoicePaste.git
+cd VoicePaste
 python -m venv .venv
 .venv\Scripts\activate
 
-# 4. PyTorch z CUDA — indeks zalezy od wersji Pythona:
-#    Python 3.14 -> cu130 (cu121 NIE ma wheeli dla 3.14!)
-pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu130
-#    Python 3.12 -> mozesz uzyc cu121:
-#    pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
-
-# 5. Pozostale zaleznosci (m.in. faster-whisper, sounddevice,
-#    nvidia-cublas-cu12 + nvidia-cudnn-cu12 — DLL CUDA 12 dla ctranslate2)
+# 4. Zaleznosci (faster-whisper + biblioteki CUDA z pip, bez PyTorch)
 pip install -r requirements.txt
 
-# 6. Konfiguracja
+# 5. Konfiguracja
 copy .env.example .env
 
-# 7. Uruchom
+# 6. Uruchom
 python main.py
 ```
 
 **Weryfikacja GPU po instalacji:**
 
 ```bash
-python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
-# oczekiwane: 2.14.0+cu130 cuda: True
+python -c "import ctranslate2; print(ctranslate2.get_cuda_device_count())"
+# oczekiwane: 1 lub wiecej; 0 = transkrypcja bedzie dzialac na CPU
 ```
 
 **Rozwiązywanie problemów (Windows):**
@@ -96,13 +90,12 @@ python3.12 --version
 sudo apt update && sudo apt install ffmpeg portaudio19-dev python3-tk
 
 # Setup project
-git clone https://github.com/yourusername/AIToys.git
-cd AIToys
+git clone https://github.com/dam2452/VoicePaste.git
+cd VoicePaste
 python3.12 -m venv .venv
 source .venv/bin/activate
 
 # Install dependencies
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
 pip install -r requirements.txt
 
 # Run
@@ -119,8 +112,8 @@ python3.12 --version
 brew install ffmpeg portaudio
 
 # Setup project
-git clone https://github.com/yourusername/AIToys.git
-cd AIToys
+git clone https://github.com/dam2452/VoicePaste.git
+cd VoicePaste
 python3.12 -m venv .venv
 source .venv/bin/activate
 
@@ -134,12 +127,13 @@ python main.py
 ---
 
 **Usage:**
-- Press `Shift+V` → speak → press `Shift+V` → text in clipboard ✅
-- Copy YouTube URL → press `Shift+Y` → video transcribed → text in clipboard ✅
-- Copy file or file path → press `Shift+F` → file transcribed → text in clipboard ✅
-- Copy folder path → `Shift+K` → copy file path → `Shift+K` → files concatenated → text in clipboard
-- Copy any text → press `Shift+S` → summary in clipboard
-- Copy any text → press `Shift+L` → listen to it, press `Shift+L` again to stop
+- Press `Ctrl+Win+V` → speak → press `Ctrl+Win+V` → text in clipboard ✅
+- Copy YouTube URL → press `Ctrl+Win+Y` → video transcribed → text in clipboard ✅
+- Copy file or file path → press `Ctrl+Win+F` → file transcribed → text in clipboard ✅
+- Copy folder path → `Ctrl+Win+K` → copy file path → `Ctrl+Win+K` → files concatenated → text in clipboard
+- Copy any text → press `Ctrl+Win+S` → summary in clipboard
+- Copy any text → press `Ctrl+Win+L` → listen to it, press `Ctrl+Win+L` again to stop
+- Copy any text → press `Ctrl+Win+R` → summarized and read aloud, press again to stop
 
 ## 🎯 Usage
 
@@ -196,9 +190,9 @@ You can also change GPU profile from system tray menu.
 ### 🎤 Voice Recording
 
 1. 🚀 Start application - tray icon appears in system tray
-2. ⌨️ Press `Shift+V` - recording starts (icon turns red)
+2. ⌨️ Press `Ctrl+Win+V` - recording starts (icon turns red)
 3. 🎤 Speak into microphone
-4. ⌨️ Press `Shift+V` again - recording stops
+4. ⌨️ Press `Ctrl+Win+V` again - recording stops
 5. ⏳ Wait for transcription (icon turns orange)
 6. 📋 Text automatically copied to clipboard
 7. ✨ Paste anywhere with `Ctrl+V`
@@ -206,7 +200,7 @@ You can also change GPU profile from system tray menu.
 ### 📺 YouTube Transcription
 
 1. 📋 Copy YouTube video URL to clipboard
-2. ⌨️ Press `Shift+Y` - downloading starts (icon turns purple)
+2. ⌨️ Press `Ctrl+Win+Y` - downloading starts (icon turns purple)
 3. ⏳ Wait for download and transcription (icon shows download arrow)
 4. 📝 Transcription automatically copied to clipboard
 5. ✨ Paste anywhere with `Ctrl+V`
@@ -216,7 +210,7 @@ You can also change GPU profile from system tray menu.
 
 **Single file:**
 1. 📋 Copy file from File Explorer (Ctrl+C on file) OR copy file path as text
-2. ⌨️ Press `Shift+F` - processing starts (icon turns orange)
+2. ⌨️ Press `Ctrl+Win+F` - processing starts (icon turns orange)
 3. ⏳ Wait for audio extraction and transcription
 4. 📝 Transcription automatically copied to clipboard
 5. ✨ Paste anywhere with `Ctrl+V`
@@ -224,7 +218,7 @@ You can also change GPU profile from system tray menu.
 
 **Multiple files:**
 1. 📋 Select and copy multiple files from File Explorer (Ctrl+C on multiple files)
-2. ⌨️ Press `Shift+F` - processing starts for all files
+2. ⌨️ Press `Ctrl+Win+F` - processing starts for all files
 3. ⏳ Each file processed and transcribed separately
 4. 📝 All transcriptions concatenated with filename headers
 5. ✨ Paste anywhere with `Ctrl+V`
@@ -238,24 +232,24 @@ You can also change GPU profile from system tray menu.
 
 Concatenate source code files from a folder into a single text for LLM context.
 
-**Hotkey method (Shift+K):**
+**Hotkey method (Ctrl+Win+K):**
 1. 📋 Copy folder path to clipboard (e.g. `C:\project\src`)
-2. ⌨️ Press `Shift+K` - folder is set
+2. ⌨️ Press `Ctrl+Win+K` - folder is set
 3. 📋 Copy any file path to clipboard (e.g. `C:\anywhere\main.py`)
-4. ⌨️ Press `Shift+K` - extension `.py` is added
-5. 📋 (Optional) Copy more files with different extensions → `Shift+K` for each
+4. ⌨️ Press `Ctrl+Win+K` - extension `.py` is added
+5. 📋 (Optional) Copy more files with different extensions → `Ctrl+Win+K` for each
 6. ⏳ Wait 2 seconds - all files with selected extensions are concatenated
 7. 📋 Result automatically copied to clipboard
 
 **GUI method:**
-- Right-click tray icon → "File Concatenator... (Shift+K)"
+- Right-click tray icon → "File Concatenator... (Ctrl+Win+K)"
 - Select folder, enter extensions, click Run
 
 **CLI method:**
 ```bash
-python src/file_concatenator.py ./src .py .js .ts
-python src/file_concatenator.py ./project .py --exclude dist build --output context.txt
-python src/file_concatenator.py --gui
+python src/infrastructure/ui/file_concatenator.py ./src .py .js .ts
+python src/infrastructure/ui/file_concatenator.py ./project .py --exclude dist build --output context.txt
+python src/infrastructure/ui/file_concatenator.py --gui
 ```
 
 **Output format:**
@@ -278,36 +272,36 @@ python src/file_concatenator.py --gui
 Listen to clipboard content through text-to-speech.
 
 1. Copy any text to clipboard
-2. Press `Shift+L` - TTS starts (icon turns orange)
-3. Press `Shift+L` again to stop playback
+2. Press `Ctrl+Win+L` - TTS starts (icon turns orange)
+3. Press `Ctrl+Win+L` again to stop playback
 
-**Configuration** (`.env` file):
+**Configuration** (`.env` file, see the table below):
 ```
-TTS_BACKEND=openai
-TTS_API_URL=http://localhost:5959/v1
-TTS_MODEL=omnivoice
-TTS_VOICE=auto
+TTS_BACKEND=omnivoice
+TTS_API_URL=http://localhost:5959
+TTS_VOICE=a969b458
 ```
 
-Supports any OpenAI-compatible TTS API (OmniVoice, OpenAI, etc.). Optional `edge-tts` backend available for free offline TTS.
+Backends: `omnivoice` (default), `openai` (any OpenAI-compatible TTS API), `edge_tts` (free, no API key), `gemini`.
 
-**Pre-summarize for TTS:** Set `TTS_PRE_SUMMARIZE=true` in `.env` to have the LLM summarize text before speaking - shorter, cleaner output for listening.
+**Pre-summarize for TTS:** Set `TTS_PRE_SUMMARIZE=true` in `.env` to have the LLM summarize text before speaking - shorter, cleaner output for listening. `Ctrl+Win+R` always does this, regardless of the setting.
 
 ### Summarize
 
 Summarize clipboard content via LLM and put result back in clipboard.
 
 1. Copy any text to clipboard
-2. Press `Shift+S` - summarization starts (icon turns blue)
+2. Press `Ctrl+Win+S` - summarization starts (icon turns blue)
 3. Summary is copied to clipboard - paste with `Ctrl+V`
 
-**Configuration** (`.env` file):
+**Configuration** (`.env` file, see the table below):
 ```
+SUMM_BACKEND=openai
 SUMM_API_URL=http://localhost:1234/v1
 SUMM_MODEL=google/gemma-4-26b-a4b
 ```
 
-Works with any OpenAI-compatible API: LM Studio, Ollama, vLLM, cloud APIs.
+Works with any OpenAI-compatible API: LM Studio, Ollama, vLLM, cloud APIs. Transcription (`Ctrl+Win+V`, `Ctrl+Win+Y`, `Ctrl+Win+F`) needs neither TTS nor summarization to be running.
 
 **Custom prompts:** Edit `prompts/summarize.txt` for the main summarization prompt. Edit `prompts/summarize_tts.txt` for additional TTS-specific instructions (appended to main prompt when TTS pre-summarize is enabled).
 
@@ -317,14 +311,21 @@ Copy `.env.example` to `.env` and customize:
 
 | Variable | Default | Description |
 |---|---|---|
-| `TTS_BACKEND` | `openai` | TTS backend: `openai` (API) or `edge_tts` (free local) |
-| `TTS_API_URL` | `http://localhost:5959/v1` | TTS API endpoint |
-| `TTS_MODEL` | `omnivoice` | TTS model name |
-| `TTS_VOICE` | `auto` | Voice name or profile |
+| `TTS_BACKEND` | `omnivoice` | TTS backend: `omnivoice`, `openai`, `edge_tts`, `gemini` |
+| `TTS_API_URL` | `http://localhost:5959` | TTS API endpoint (`openai`: `http://localhost:5959/v1`) |
+| `TTS_API_KEY` | (empty) | API key for the `openai` backend |
+| `TTS_MODEL` | `omnivoice` | TTS model name (`gemini`: `gemini-2.5-flash-preview-tts`) |
+| `TTS_VOICE` | `a969b458` | Voice (`openai`: `auto`, `edge_tts`: `en-US-AriaNeural`) |
+| `TTS_GEMINI_VOICE` | `Kore` | Voice for the `gemini` backend |
+| `GEMINI_API_KEY` | (empty) | Required by `gemini` TTS and `gemini` summarization |
+| `TTS_NUM_STEP` | `32` | OmniVoice diffusion steps: 16 fast, 32 quality |
+| `TTS_SPEED` | (none) | Speech rate multiplier, e.g. `1.2` (OmniVoice only) |
 | `TTS_PRE_SUMMARIZE` | `false` | Summarize before speaking |
+| `SUMM_BACKEND` | `openai` | Summarization backend: `openai`, `gemini` |
 | `SUMM_API_URL` | `http://localhost:1234/v1` | Summarization API endpoint |
-| `SUMM_MODEL` | `google/gemma-4-26b-a4b` | Summarization model |
 | `SUMM_API_KEY` | (empty) | API key (if required) |
+| `SUMM_MODEL` | `google/gemma-4-26b-a4b` | Summarization model (`gemini`: `gemini-3-flash-preview`) |
+| `YT_COOKIES_BROWSER` | `firefox` | Browser to read YouTube cookies from |
 
 ## 🎛️ Advanced Features
 
@@ -381,13 +382,15 @@ python main.py --device <ID>
 ### ⏱️ "Recording too short, ignoring..."
 Speak longer (minimum 1 second) or check if microphone is working.
 
-### 🎬 FFmpeg not found (for YouTube transcription)
+### 🎬 FFmpeg not found (YouTube and local file transcription)
 
 FFmpeg is a system dependency (not a Python package) and must be installed via system package manager.
+On Windows, close all terminal windows and open a new one after installing - terminals already open do not see the new PATH.
 
 **Windows:**
 ```bash
 winget install ffmpeg
+ffmpeg -version
 ```
 
 **Linux:**
@@ -398,28 +401,6 @@ sudo apt update && sudo apt install ffmpeg
 **macOS:**
 ```bash
 brew install ffmpeg
-```
-
-### 📦 PyAudio installation fails
-
-Already included in Quick Start for each OS. If still fails:
-
-**Windows:**
-```bash
-pip install pipwin
-pipwin install pyaudio
-```
-
-**Linux:**
-```bash
-sudo apt update && sudo apt install portaudio19-dev python3-tk
-pip install PyAudio
-```
-
-**macOS:**
-```bash
-brew install portaudio
-pip install PyAudio
 ```
 
 ### 🐧 Linux Additional Requirements
