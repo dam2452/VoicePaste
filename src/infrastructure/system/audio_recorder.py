@@ -1,12 +1,15 @@
 import threading
-from typing import Dict, Optional
+from typing import (
+    Dict,
+    Optional,
+)
 
 import numpy as np
-import sounddevice as sd
 from scipy import signal
+import sounddevice as sd
 
-from src.core.dtos import AudioData
 from src import log
+from src.core.dtos import AudioData
 
 
 class AudioRecorder:
@@ -18,6 +21,13 @@ class AudioRecorder:
         self._lock = threading.Lock()
         self._device_id = device_id if device_id is not None else self._find_input_device()
         self.device_sample_rate = self._get_device_sample_rate()
+        log.audio_info(f"Native: {self.device_sample_rate} Hz -> Whisper: {self._target_sample_rate} Hz")
+
+    def set_device(self, device_id: Optional[int]) -> None:
+        self._device_id = device_id
+        self.device_sample_rate = self._get_device_sample_rate()
+        info = self.get_device_info()
+        log.audio_info(f"Microphone: {info['name']}" if info else "Microphone: none")
         log.audio_info(f"Native: {self.device_sample_rate} Hz -> Whisper: {self._target_sample_rate} Hz")
 
     def get_device_info(self) -> Optional[Dict]:

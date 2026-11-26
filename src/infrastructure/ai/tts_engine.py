@@ -1,17 +1,27 @@
+from abc import (
+    ABC,
+    abstractmethod,
+)
 import asyncio
+from fractions import Fraction
 import io
+from pathlib import Path
 import tempfile
 import threading
+from typing import (
+    Optional,
+    Tuple,
+)
 import wave
-from abc import ABC, abstractmethod
-from pathlib import Path
-from typing import Optional, Tuple
 
-import sounddevice as sd
+import numpy as np
 import requests
 from requests.exceptions import ConnectionError as RequestsConnectionError
+from scipy import signal
+import sounddevice as sd
 
 from src import log
+from src.infrastructure.ai.gemini_client import generate as gemini_generate
 
 
 class TTSBackend(ABC):
@@ -29,7 +39,7 @@ class EdgeTTSBackend(TTSBackend):
         self._voice = voice
 
     def generate_audio(self, text: str) -> bytes:
-        import edge_tts
+        import edge_tts  # pylint: disable=import-outside-toplevel
 
         buf = io.BytesIO()
 
@@ -65,7 +75,7 @@ class OpenAICompatibleBackend(TTSBackend):
         except RequestsConnectionError as exc:
             raise RuntimeError(
                 f"Cannot connect to TTS server at {self._api_url}. "
-                "Make sure the service is running."
+                "Make sure the service is running.",
             ) from exc
         response.raise_for_status()
         return response.content
@@ -102,7 +112,7 @@ class OmniVoiceBackend(TTSBackend):
         except RequestsConnectionError as exc:
             raise RuntimeError(
                 f"Cannot connect to OmniVoice at {self._api_url}. "
-                "Make sure OmniVoice is running."
+                "Make sure OmniVoice is running.",
             ) from exc
         response.raise_for_status()
         return response.content
@@ -116,31 +126,28 @@ class GeminiTTSBackend(TTSBackend):
     _SAMPLE_WIDTH = 2
     _CHANNELS = 1
 
-    def __init__(self, api_key: str, voice: str = "Kore",
-                 model: str = "gemini-2.5-flash-preview-tts"):
+    def __init__(
+        self, api_key: str, voice: str = "Kore",
+        model: str = "gemini-2.5-flash-preview-tts",
+    ):
         self._api_key = api_key
         self._voice = voice
         self._model = model
 
     def generate_audio(self, text: str) -> bytes:
-        from google import genai  # pylint: disable=no-name-in-module
-        from google.genai import types  # pylint: disable=no-name-in-module
+        from google.genai import types  # pylint: disable=import-outside-toplevel
 
-        client = genai.Client(api_key=self._api_key)
-        response = client.models.generate_content(
-            model=self._model,
-            contents=text,
-            config=types.GenerateContentConfig(
-                response_modalities=["AUDIO"],
-                speech_config=types.SpeechConfig(
-                    voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                            voice_name=self._voice,
-                        )
-                    )
+        config = types.GenerateContentConfig(
+            response_modalities=["AUDIO"],
+            speech_config=types.SpeechConfig(
+                voice_config=types.VoiceConfig(
+                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                        voice_name=self._voice,
+                    ),
                 ),
             ),
         )
+        response = gemini_generate(self._api_key, self._model, text, config)
         pcm_data = response.candidates[0].content.parts[0].inline_data.data
         return self._pcm_to_wav(pcm_data)
 
@@ -166,6 +173,10 @@ class TTSEngine:
         self._playback_thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self._stream = None
+        self._device_id: Optional[int] = None
+
+    def set_device(self, device_id: Optional[int]) -> None:
+        self._device_id = device_id
 
     def set_backend(self, backend: TTSBackend) -> None:
         self._backend = backend
@@ -189,7 +200,7 @@ class TTSEngine:
 
         self._stop_event.clear()
         self._playback_thread = threading.Thread(
-            target=self._speak_worker, args=(text,), daemon=True
+            target=self._speak_worker, args=(text,), daemon=True,
         )
         self._playback_thread.start()
         self._playback_thread.join()
@@ -202,7 +213,7 @@ class TTSEngine:
 
         self._stop_event.clear()
         self._playback_thread = threading.Thread(
-            target=self._play_file_worker, args=(path,), daemon=True
+            target=self._play_file_worker, args=(path,), daemon=True,
         )
         self._playback_thread.start()
         self._playback_thread.join()
@@ -273,17 +284,33 @@ class TTSEngine:
 
     def _stream_wav(self, path: str) -> None:
         with wave.open(path, "rb") as wf:
-            frames_per_chunk = int(wf.getframerate() * 0.1)
             width = wf.getsampwidth()
+            channels = wf.getnchannels()
             dtype = {1: "int8", 2: "int16", 4: "int32"}.get(width, "int16")
-            self._stream = sd.RawOutputStream(
-                samplerate=wf.getframerate(),
-                channels=wf.getnchannels(),
-                dtype=dtype,
-            )
-            self._stream.start()
-            while not self._stop_event.is_set():
-                data = wf.readframes(frames_per_chunk)
-                if not data:
-                    break
-                self._stream.write(data)
+            sample_type = np.dtype({1: "u1", 2: "i2", 4: "i4"}.get(width, "i2"))
+            audio = np.frombuffer(wf.readframes(wf.getnframes()), dtype=sample_type).reshape(-1, channels)
+            rate = wf.getframerate()
+        target = self._playback_rate(rate, channels, dtype)
+        if target != rate:
+            audio = self._resample(audio, rate, target)
+        frames_per_chunk = max(1, int(target * 0.1))
+        self._stream = sd.RawOutputStream(samplerate=target, channels=channels, dtype=dtype, device=self._device_id)
+        self._stream.start()
+        for start in range(0, len(audio), frames_per_chunk):
+            if self._stop_event.is_set():
+                break
+            self._stream.write(audio[start:start + frames_per_chunk].tobytes())
+
+    def _playback_rate(self, rate: int, channels: int, dtype: str) -> int:
+        try:
+            sd.check_output_settings(device=self._device_id, channels=channels, dtype=dtype, samplerate=rate)
+            return rate
+        except sd.PortAudioError:
+            return int(sd.query_devices(self._device_id)["default_samplerate"])
+
+    @staticmethod
+    def _resample(audio: np.ndarray, rate: int, target: int) -> np.ndarray:
+        ratio = Fraction(target, rate)
+        scaled = signal.resample_poly(audio.astype(np.float64), ratio.numerator, ratio.denominator, axis=0)
+        limits = np.iinfo(audio.dtype)
+        return np.clip(np.rint(scaled), limits.min, limits.max).astype(audio.dtype)
