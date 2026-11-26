@@ -182,6 +182,25 @@ def test_prepare_step_failure_still_uses_local_model(monkeypatch):
     assert "Bad Request" in shown[0]
 
 
+def test_prepare_step_that_raises_uses_local_model(monkeypatch):
+    shown = []
+    monkeypatch.setattr(sm.log, "warn", shown.append)
+    primary, local = _Backend(error=requests.ConnectionError("down")), _Backend("local summary")
+    backend, _built = _fallback(primary, local)
+    backend._prepare = _raising(RuntimeError("model not found"))
+
+    assert backend.summarize("text", "prompt") == "local summary"
+    assert "Could not prepare the summarization API (model not found)" in shown
+    assert "using the local model" in shown[-1]
+
+
+def _raising(error):
+    def raise_error():
+        raise error
+
+    return raise_error
+
+
 def test_prepare_step_that_fails_again_uses_local_model(monkeypatch):
     shown = []
     monkeypatch.setattr(sm.log, "warn", shown.append)

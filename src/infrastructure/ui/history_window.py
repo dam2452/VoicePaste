@@ -75,7 +75,7 @@ class HistoryWindow(SingleWindow):
         filter_var = tk.StringVar(value="All sources")
         source_filter = ctk.CTkOptionMenu(
             toolbar, variable=filter_var,
-            values=["All sources", "Voice", "Video", "File"],
+            values=["All sources", "Voice", "Video", "File", "Web"],
             command=lambda _v: _apply_filters(),
             fg_color=SURFACE, button_color=SURFACE,
             button_hover_color="#3a3a5c", text_color=FG,
@@ -147,7 +147,7 @@ class HistoryWindow(SingleWindow):
                 row.pack(fill="x", pady=2, padx=2)
                 row_frames.append(row)
 
-                src_colors = {"Voice": "#a6e3a1", "Video": "#f38ba8", "File": "#89b4fa"}
+                src_colors = {"Voice": "#a6e3a1", "Video": "#f38ba8", "File": "#89b4fa", "Web": "#f9e2af"}
                 src_color = src_colors.get(src_text, ACCENT)
 
                 ctk.CTkLabel(

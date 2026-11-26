@@ -119,3 +119,26 @@ def test_models_keep_registration_order():
 def test_unknown_model_raises():
     with pytest.raises(KeyError):
         ModelManager().state("missing")
+
+
+def test_unload_is_refused_while_the_app_is_busy(monkeypatch):
+    shown = []
+    monkeypatch.setattr(mm.log, "warn", shown.append)
+    model = _Model()
+    model.loaded = True
+    manager = ModelManager(can_unload=lambda: False)
+    manager.register(ManagedModel("a", model.is_loaded, model.load, model.unload))
+
+    assert manager.run("a", "unload") is False
+    assert not model.calls
+    assert shown == ["a is in use - wait until the current operation finishes"]
+
+
+def test_load_is_allowed_while_the_app_is_busy():
+    model = _Model()
+    manager = ModelManager(can_unload=lambda: False)
+    manager.register(ManagedModel("a", model.is_loaded, model.load, model.unload))
+
+    assert manager.run("a", "load") is True
+    _wait_idle(manager, "a")
+    assert model.loaded is True

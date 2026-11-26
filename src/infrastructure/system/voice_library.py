@@ -48,7 +48,7 @@ class VoiceLibrary:
         if not clean:
             raise ValueError("Voice name cannot be empty")
         voices = self._read()
-        if clean in voices:
+        if clean.lower() in (name.lower() for name in voices):
             raise ValueError(f"Voice already exists: {clean}")
         file = f"{clean}.pt"
         save_prompt(str(self._dir / file))

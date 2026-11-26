@@ -1,10 +1,14 @@
 from pathlib import Path
 import re
 import tempfile
-from typing import Optional
+from typing import (
+    List,
+    Optional,
+)
 
 from scipy.io import wavfile
 import yt_dlp
+from yt_dlp.extractor import gen_extractor_classes
 
 from src import log
 from src.audio_utils import normalize_audio
@@ -16,9 +20,20 @@ class YtDlpDownloader:
         self._temp_dir = Path(tempfile.gettempdir())
         self._cookies_from_browser = cookies_from_browser
 
+    _site_extractors: List[type] = []
+
     @staticmethod
     def is_valid_url(url: str) -> bool:
         return re.match(r'https?://[^\s]+$', url) is not None
+
+    @classmethod
+    def is_media_site(cls, url: str) -> bool:
+        if not cls._site_extractors:
+            cls._site_extractors = [ie for ie in gen_extractor_classes() if ie.IE_NAME != "generic"]
+        try:
+            return any(ie.suitable(url) for ie in cls._site_extractors)
+        except Exception:  # pylint: disable=broad-exception-caught
+            return False
 
     def download_audio(self, url: str) -> Optional[AudioData]:
         if not self.is_valid_url(url):

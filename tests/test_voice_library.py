@@ -91,3 +91,19 @@ def test_listing_is_stable_across_runs(tmp_path):
     library.add("A", "t", _write_prompt)
 
     assert VoiceLibrary(str(tmp_path / "voices")).names() == ["B", "A"]
+
+
+def test_name_differing_only_by_case_is_a_duplicate(tmp_path):
+    library = VoiceLibrary(str(tmp_path / "voices"))
+    library.add("Lektor", "t", _write_prompt)
+
+    with pytest.raises(ValueError, match="already exists"):
+        library.add("lektor", "t", _write_prompt)
+
+
+def test_polish_letters_and_unsafe_characters_in_names(tmp_path):
+    library = VoiceLibrary(str(tmp_path / "voices"))
+
+    library.add("  Robert Makłowicz:*?  ", "t", _write_prompt)
+
+    assert library.names() == ["Robert Makłowicz___"]

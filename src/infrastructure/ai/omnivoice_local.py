@@ -1,6 +1,8 @@
 import io
+import os
 import threading
 from typing import (
+    Callable,
     List,
     Optional,
 )
@@ -22,12 +24,14 @@ class OmniVoiceLocalBackend:
         speed: Optional[float] = None,
         unload_after_seconds: int = 1800,
         library: Optional[VoiceLibrary] = None,
+        transcribe: Optional[Callable[[str], str]] = None,
     ) -> None:
         self._model_id = model_id
         self._num_step = num_step
         self._speed = speed
         self._unload_after_seconds = unload_after_seconds
         self._library = library or VoiceLibrary()
+        self._transcribe = transcribe
         self._model = None
         self._lock = threading.Lock()
         self._unload_timer: Optional[threading.Timer] = None
@@ -55,12 +59,32 @@ class OmniVoiceLocalBackend:
             self._cancel_unload_timer()
         if model is None:
             model = self._load()
-        text = ref_text.strip() or None
+        text = ref_text.strip() or self._transcribe_reference(audio_path)
         prompt = model.create_voice_clone_prompt(audio_path, ref_text=text)
         voice = self._library.add(name, prompt.ref_text, prompt.save)
         log.model(f"Voice saved: [bold]{voice.name}[/bold] ({len(prompt.ref_text)} chars ref text)")
         self._schedule_unload()
         return voice.name
+
+    def _transcribe_reference(self, audio_path: str) -> str:
+        if self._transcribe is None:
+            return None
+        text = self._transcribe(self._reference_segment(audio_path)).strip()
+        if not text:
+            raise RuntimeError("Could not transcribe the sample - type the reference text yourself")
+        return text
+
+    @staticmethod
+    def _reference_segment(audio_path: str) -> str:
+        import tempfile  # pylint: disable=import-outside-toplevel
+
+        from omnivoice.utils.audio import load_audio, trim_long_audio  # pylint: disable=import-outside-toplevel
+
+        rate = _SAMPLE_RATE
+        segment = trim_long_audio(load_audio(audio_path, rate), rate, trim_threshold=20.0)
+        path = os.path.join(tempfile.gettempdir(), "aitoys_voice_reference.wav")
+        wavfile.write(path, rate, (np.clip(segment[0], -1.0, 1.0) * 32767.0).astype(np.int16))
+        return path
 
     def delete_voice(self, name: str) -> None:
         self._library.delete(name)

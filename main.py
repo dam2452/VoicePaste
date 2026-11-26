@@ -83,11 +83,11 @@ from src.infrastructure.system.audio_recorder import AudioRecorder
 from src.infrastructure.system.local_file_processor import LocalFileProcessor
 from src.infrastructure.system.os_clipboard import OsClipboard
 from src.infrastructure.system.web_scraper import ArticleScraper
-from src.infrastructure.system.voice_library import VoiceLibrary
 from src.infrastructure.system.yt_dlp_downloader import YtDlpDownloader
 from src.infrastructure.ui.app_window import (
     AppWindow,
     SelectRow,
+    VoiceControls,
 )
 from src.infrastructure.ui.dialogs import (
     show_file_dialog,
@@ -103,7 +103,7 @@ from src.infrastructure.ui.tray_icon import TrayIcon
 from src.infrastructure.ui.voice_dialog import open_voice_dialog
 
 
-def _build_tts_backend():
+def _build_tts_backend(transcribe=None):
     backend = env_get("TTS_BACKEND", "omnivoice")
     if backend == "gemini":
         api_key = env_get("GEMINI_API_KEY", "")
@@ -130,6 +130,7 @@ def _build_tts_backend():
             num_step=int(env_get("TTS_NUM_STEP", "32")),
             speed=float(speed_raw) if speed_raw else None,
             unload_after_seconds=int(env_get("TTS_UNLOAD_AFTER_SECONDS", "1800")),
+            transcribe=transcribe,
         )
     speed_raw = env_get("TTS_SPEED", "")
     return OmniVoiceBackend(
@@ -265,9 +266,11 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     yt_downloader = YtDlpDownloader(cookies_from_browser=env_get("YT_COOKIES_BROWSER", ""))
     file_processor = LocalFileProcessor()
 
-    tts_backend = _build_tts_backend()
-    if hasattr(tts_backend, "voices"):
-        tts_backend._library = VoiceLibrary()
+    def _transcribe_sample(path: str) -> str:
+        audio = file_processor.process(path)
+        return transcriber.transcribe(audio) if audio else ""
+
+    tts_backend = _build_tts_backend(transcribe=_transcribe_sample)
     tts_engine = TTSEngine()
     tts_engine.set_backend(tts_backend)
     tts_engine.set_device(audio_devices.index("output"))
@@ -276,7 +279,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     summarizer = Summarizer()
     summarizer_backend, local_llm, lm_studio = _build_summarizer_backend()
     summarizer.set_backend(summarizer_backend)
-    model_manager = ModelManager()
+    model_manager = ModelManager(can_unload=lambda: tray.status == "idle")
     model_manager.register(*_managed_models(transcriber, local_llm, tts_backend, lm_studio))
     base_prompt = _load_prompt("summarize.txt")
     if base_prompt:
@@ -322,20 +325,25 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         )
 
     def _add_voice() -> None:
-        open_voice_dialog(tts_backend.voices, tts_backend.create_voice)
+        open_voice_dialog(tts_backend.voices, tts_backend.create_voice, on_saved=lambda _name: tray.refresh_menu())
 
-    has_voices = hasattr(tts_backend, "voices")
+    def _delete_voice(name: str) -> None:
+        tts_backend.delete_voice(name)
+        tray.refresh_menu()
+
+    voice_controls = None
+    if isinstance(tts_backend, OmniVoiceLocalBackend):
+        voice_controls = VoiceControls(
+            names=tts_backend.voices, current=tts_backend.selected_voice, select=tts_backend.select_voice,
+            add=_add_voice, delete=_delete_voice,
+        )
     app_window = AppWindow(
         model_manager.models(), model_manager.state, model_manager.run,
         selects=lambda: [
             _audio_row("input", "Microphone", recorder.set_device),
             _audio_row("output", "Speakers", tts_engine.set_device),
         ],
-        voices=tts_backend.voices if has_voices else lambda: [],
-        get_voice=tts_backend.selected_voice if has_voices else (lambda: None),
-        on_select_voice=tts_backend.select_voice if has_voices else (lambda _name: None),
-        on_add_voice=_add_voice if has_voices else (lambda: None),
-        on_delete_voice=tts_backend.delete_voice if has_voices else (lambda _name: None),
+        voice=voice_controls,
     )
 
     tray = TrayIcon(
@@ -344,9 +352,9 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         models=model_manager.models(),
         model_state=model_manager.state,
         on_model_action=model_manager.run,
-        voices=tts_backend.voices if hasattr(tts_backend, "voices") else None,
-        get_voice=tts_backend.selected_voice if hasattr(tts_backend, "voices") else None,
-        on_select_voice=tts_backend.select_voice if hasattr(tts_backend, "voices") else None,
+        voices=voice_controls.names if voice_controls else None,
+        get_voice=voice_controls.current if voice_controls else None,
+        on_select_voice=voice_controls.select if voice_controls else None,
         on_toggle_recording=None,
         on_toggle_keep_model=lambda: _toggle_keep_model(transcriber, tray),
         get_model_status=transcriber.get_model_status,
@@ -392,7 +400,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     transcribe_uc = TranscribeClipboardUseCase(
         clipboard=clipboard, downloader=yt_downloader,
         transcribe_url=record_yt_uc.execute, transcribe_paths=file_uc.execute,
-        scrape_url=lambda: threading.Thread(target=scrape_uc.execute, daemon=True).start(),
+        scrape_url=scrape_uc.execute,
     )
     tts_uc = ProcessTTSUseCase(
         clipboard=clipboard, tts=tts_engine, notifier=tray,

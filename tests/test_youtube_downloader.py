@@ -36,6 +36,33 @@ def test_is_valid_url_rejects_non_links():
         assert YtDlpDownloader.is_valid_url(url) is False
 
 
+@pytest.mark.parametrize("url", [
+    "https://www.youtube.com/watch?v=t6OlkpO4leM",
+    "https://youtu.be/t6OlkpO4leM",
+    "https://vimeo.com/123456",
+    "https://www.tiktok.com/@user/video/123",
+    "https://soundcloud.com/user/track",
+])
+def test_is_media_site_recognises_video_platforms(url):
+    assert YtDlpDownloader.is_media_site(url) is True
+
+
+@pytest.mark.parametrize("url", [
+    "https://en.wikipedia.org/wiki/Poland",
+    "https://example.com/news/article.html",
+    "https://blog.example.org/",
+])
+def test_is_media_site_rejects_plain_pages(url):
+    assert YtDlpDownloader.is_media_site(url) is False
+
+
+def test_is_media_site_survives_broken_extractor(monkeypatch):
+    broken = type("Broken", (), {"IE_NAME": "broken", "suitable": staticmethod(lambda _url: 1 / 0)})
+    monkeypatch.setattr(YtDlpDownloader, "_site_extractors", [broken])
+
+    assert YtDlpDownloader.is_media_site("https://x.example/") is False
+
+
 def test_download_audio_rejects_non_link():
     assert YtDlpDownloader().download_audio("not a url") is None
 

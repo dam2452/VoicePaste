@@ -55,15 +55,25 @@ def _use_case(clipboard, scraper):
 
 
 def test_article_is_extracted_copied_and_cached():
-    clipboard = FakeClipboard("https://example.com/news")
+    clipboard = FakeClipboard('"https://example.com/news"')
     scraper = FakeScraper(ScrapedArticle(title="Title", text="Body " + "word " * 60))
     use_case, cache, notifier = _use_case(clipboard, scraper)
 
-    use_case.execute()
+    assert use_case.execute() is True
 
     assert clipboard.written.startswith("Title\n\nBody")
     assert cache.get("https://example.com/news").source_type == "web"
     assert notifier.states == ["downloading", "processing", "idle"]
+
+
+def test_page_without_title_uses_the_link_as_title():
+    clipboard = FakeClipboard("https://example.com/news")
+    scraper = FakeScraper(ScrapedArticle(title="https://example.com/news", text="word " * 60))
+    use_case, _cache, _notifier = _use_case(clipboard, scraper)
+
+    use_case.execute()
+
+    assert clipboard.written == "word " * 60
 
 
 def test_cached_article_is_copied_without_fetching():
@@ -72,18 +82,18 @@ def test_cached_article_is_copied_without_fetching():
     use_case, cache, _notifier = _use_case(clipboard, scraper)
     cache.put("https://example.com/news", CacheEntry(text="old", timestamp=time.time(), source_type="web", title="t"))
 
-    use_case.execute()
+    assert use_case.execute() is True
 
     assert clipboard.written == "old"
     assert not scraper.fetched
 
 
-def test_failed_extraction_leaves_clipboard_alone():
+def test_page_without_text_reports_failure():
     clipboard = FakeClipboard("https://example.com/broken")
     scraper = FakeScraper()
     use_case, _cache, notifier = _use_case(clipboard, scraper)
 
-    use_case.execute()
+    assert use_case.execute() is False
 
     assert clipboard.written is None
     assert notifier.states == ["downloading", "idle"]
@@ -94,7 +104,7 @@ def test_short_extracts_are_rejected():
     scraper = FakeScraper(ScrapedArticle(title="t", text="too short"))
     use_case, cache, _notifier = _use_case(clipboard, scraper)
 
-    use_case.execute()
+    assert use_case.execute() is False
 
     assert clipboard.written is None
     assert not cache.items
@@ -105,7 +115,7 @@ def test_scrape_error_is_caught():
     scraper = FakeScraper(error=RuntimeError("browser crashed"))
     use_case, _cache, notifier = _use_case(clipboard, scraper)
 
-    use_case.execute()
+    assert use_case.execute() is False
 
     assert clipboard.written is None
     assert notifier.states == ["downloading", "idle"]
@@ -114,6 +124,6 @@ def test_scrape_error_is_caught():
 def test_empty_clipboard_does_nothing():
     use_case, _cache, notifier = _use_case(FakeClipboard(""), FakeScraper())
 
-    use_case.execute()
+    assert use_case.execute() is False
 
     assert not notifier.states

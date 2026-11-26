@@ -5,6 +5,8 @@ from typing import (
     Optional,
 )
 
+from tkinter import messagebox
+
 import customtkinter as ctk
 
 from src.application.services.model_manager import ManagedModel
@@ -15,12 +17,19 @@ from src.infrastructure.ui.dialog_utils import (
     ERROR,
     FG,
     SUCCESS,
-    SURFACE,
     SingleWindow,
+    button,
+    card,
+    card_title,
+    dropdown,
+    fit_window,
+    page,
+    section,
     setup_window,
 )
 
 STATE_COLORS = {"loaded": SUCCESS, "busy": ACCENT, "error": ERROR, "off": ERROR, "": DIM}
+AUTO_VOICE = "Auto"
 
 
 def state_kind(state: str) -> str:
@@ -40,6 +49,14 @@ class SelectRow(NamedTuple):
     on_change: Callable[[str], None]
 
 
+class VoiceControls(NamedTuple):
+    names: Callable[[], List[str]]
+    current: Callable[[], Optional[str]]
+    select: Callable[[Optional[str]], None]
+    add: Callable[[], None]
+    delete: Callable[[str], None]
+
+
 class AppWindow(SingleWindow):
     def __init__(
         self,
@@ -47,106 +64,55 @@ class AppWindow(SingleWindow):
         state: Callable[[str], str],
         on_action: Callable[[str, str], None],
         selects: Callable[[], List[SelectRow]] = lambda: [],
-        voices: Callable[[], List[str]] = lambda: [],
-        get_voice: Callable[[], Optional[str]] = lambda: None,
-        on_select_voice: Callable[[Optional[str]], None] = lambda _name: None,
-        on_add_voice: Callable[[], None] = lambda: None,
-        on_delete_voice: Callable[[str], None] = lambda _name: None,
+        voice: Optional[VoiceControls] = None,
     ):
         super().__init__()
         self._models = models
         self._state = state
         self._on_action = on_action
         self._selects = selects
-        self._voices = voices
-        self._get_voice = get_voice
-        self._on_select_voice = on_select_voice
-        self._on_add_voice = on_add_voice
-        self._on_delete_voice = on_delete_voice
+        self._voice = voice
 
-    def _create_window(self) -> None:  # pylint: disable=too-many-statements
+    def _create_window(self) -> None:
         self._is_open = True
         selects = self._selects()
         win = ctk.CTk()
         self._window = win
-        setup_window(win, "AIToys", 620, 200 + 66 * len(self._models) + 74 * len(selects))
+        setup_window(win, "AIToys", 620, 400)
         win.protocol("WM_DELETE_WINDOW", self._on_close)
 
-        content = ctk.CTkFrame(win, fg_color=BG)
-        content.pack(fill="both", expand=True, padx=24, pady=20)
-
-        text = ctk.CTkFont(size=13)
-        label = ctk.CTkFont(size=12)
-        ctk.CTkLabel(
-            content, text="Models", font=ctk.CTkFont(size=20, weight="bold"), text_color=FG,
-        ).pack(anchor="w")
-        ctk.CTkLabel(
-            content, text="Load a model ahead of time or free GPU memory. Models also load on first use.",
-            font=label, text_color=DIM,
-        ).pack(anchor="w", pady=(2, 14))
+        content, text, label = page(
+            win, "Models", "Load a model ahead of time or free GPU memory. Models also load on first use.",
+        )
 
         rows = []
         for model in self._models:
-            row = ctk.CTkFrame(content, fg_color=SURFACE, corner_radius=10)
-            row.pack(fill="x", pady=(0, 8))
-            ctk.CTkLabel(
-                row, text=model.name, font=ctk.CTkFont(size=13, weight="bold"), text_color=FG, anchor="w",
-            ).pack(side="left", padx=14, pady=16)
+            row = card(content)
+            card_title(row, model.name)
             status = ctk.CTkLabel(row, text="", font=label, text_color=DIM, anchor="e")
             status.pack(side="left", fill="x", expand=True, padx=8)
-            button = ctk.CTkButton(
+            widget = ctk.CTkButton(
                 row, text="Load", width=96, height=32, font=text,
                 command=lambda name=model.name: self._toggle(name),
             )
-            button.pack(side="left", padx=(0, 10))
-            rows.append((model, status, button))
+            widget.pack(side="left", padx=(0, 10))
+            rows.append((model, status, widget))
 
         if selects:
-            ctk.CTkLabel(
-                content, text="Audio", font=ctk.CTkFont(size=20, weight="bold"), text_color=FG,
-            ).pack(anchor="w", pady=(8, 10))
+            section(content, "Audio")
         for select in selects:
-            row = ctk.CTkFrame(content, fg_color=SURFACE, corner_radius=10)
-            row.pack(fill="x", pady=(0, 8))
-            ctk.CTkLabel(
-                row, text=select.label, font=ctk.CTkFont(size=13, weight="bold"), text_color=FG, anchor="w",
-            ).pack(side="left", padx=14, pady=16)
-            menu = ctk.CTkOptionMenu(
-                row, values=select.values, command=select.on_change, font=label, height=32, width=200,
-                fg_color=BG, button_color=BG, button_hover_color="#3a3a5c", text_color=FG,
-                dropdown_fg_color=SURFACE, dropdown_text_color=FG, dropdown_hover_color="#3a3a5c",
-            )
-            menu.set(select.current)
-            menu.pack(side="right", padx=(12, 10), fill="x", expand=True)
+            dropdown(content, select.label, select.values, select.current, select.on_change, label)
 
-        if self._voices():
-            ctk.CTkLabel(
-                content, text="Voice", font=ctk.CTkFont(size=20, weight="bold"), text_color=FG,
-            ).pack(anchor="w", pady=(8, 10))
-            voice_row = ctk.CTkFrame(content, fg_color=SURFACE, corner_radius=10)
-            voice_row.pack(fill="x", pady=(0, 8))
-            ctk.CTkLabel(
-                voice_row, text="Read aloud with", font=ctk.CTkFont(size=13, weight="bold"), text_color=FG, anchor="w",
-            ).pack(side="left", padx=14, pady=16)
-            names = ["Auto"] + self._voices()
-            voice_menu = ctk.CTkOptionMenu(
-                voice_row, values=names, command=self._on_select_voice, font=label, height=32, width=200,
-                fg_color=BG, button_color=BG, button_hover_color="#3a3a5c", text_color=FG,
-                dropdown_fg_color=SURFACE, dropdown_text_color=FG, dropdown_hover_color="#3a3a5c",
+        voice_menu = None
+        if self._voice:
+            section(content, "Voice")
+            voice_menu = dropdown(
+                content, "Read aloud with", self._voice_values(), AUTO_VOICE, self._pick_voice, label,
             )
-            voice_menu.set(self._get_voice() or "Auto")
-            voice_menu.pack(side="right", padx=(12, 10), fill="x", expand=True)
-            buttons_row = ctk.CTkFrame(content, fg_color=BG)
-            buttons_row.pack(fill="x", pady=(0, 8))
-            ctk.CTkButton(
-                buttons_row, text="Add voice...", command=self._on_add_voice, width=120, height=32,
-                fg_color=SURFACE, text_color=FG, hover_color="#3a3a5c", font=text,
-            ).pack(side="left")
-            ctk.CTkButton(
-                buttons_row, text="Delete selected", width=120, height=32,
-                command=lambda: self._on_delete_voice(self._get_voice()),
-                fg_color=SURFACE, text_color=ERROR, hover_color="#5a3a3a", font=text,
-            ).pack(side="left", padx=(8, 0))
+            buttons = ctk.CTkFrame(content, fg_color=BG)
+            buttons.pack(fill="x", pady=(0, 8))
+            button(buttons, "Add voice...", self._voice.add, text).pack(side="left")
+            button(buttons, "Delete selected", self._delete_voice, text, danger=True).pack(side="left", padx=(8, 0))
 
         ctk.CTkLabel(
             content, text="Loading and unloading can take a minute. Details are shown in the console.",
@@ -154,24 +120,39 @@ class AppWindow(SingleWindow):
         ).pack(anchor="w", pady=(6, 0))
 
         def refresh() -> None:
-            for model, status, button in rows:
+            for model, status, widget in rows:
                 state = self._state(model.name)
                 kind = state_kind(state)
-                status.configure(text=state, text_color=STATE_COLORS[kind])
+                status.configure(text=state, text_color=STATE_COLORS[state_kind(state)])
                 loaded = kind == "loaded"
                 blocked = kind == "busy" or getattr(model, "unload" if loaded else "load") is None
-                button.configure(
+                widget.configure(
                     text="Unload" if loaded else "Load",
                     state="disabled" if blocked else "normal",
                     fg_color="#45475a" if loaded else ACCENT,
                     text_color=FG if loaded else BG,
                     hover_color="#5a5a7a" if loaded else "#a8c8ff",
                 )
+            if voice_menu is not None:
+                voice_menu.configure(values=self._voice_values())
+                voice_menu.set(self._voice.current() or AUTO_VOICE)
             win.after(1000, refresh)
 
+        fit_window(win, 620)
         win.bind("<Escape>", lambda _e: self._on_close())
         refresh()
         win.mainloop()
+
+    def _voice_values(self) -> List[str]:
+        return [AUTO_VOICE, *self._voice.names()]
+
+    def _pick_voice(self, name: str) -> None:
+        self._voice.select(None if name == AUTO_VOICE else name)
+
+    def _delete_voice(self) -> None:
+        name = self._voice.current()
+        if name and messagebox.askyesno("AIToys", f'Delete the voice "{name}"?', parent=self._window):
+            self._voice.delete(name)
 
     def _toggle(self, name: str) -> None:
         action = "unload" if state_kind(self._state(name)) == "loaded" else "load"

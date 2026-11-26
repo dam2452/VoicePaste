@@ -16,7 +16,7 @@ class TranscribeClipboardUseCase:
         downloader: IYouTubeDownloader,
         transcribe_url: Callable[[], bool],
         transcribe_paths: Callable[[], None],
-        scrape_url: Callable[[], None],
+        scrape_url: Callable[[], bool],
     ) -> None:
         self._clipboard = clipboard
         self._downloader = downloader
@@ -30,8 +30,8 @@ class TranscribeClipboardUseCase:
             return
         url = self._clipboard.read_text().strip().strip('"')
         if self._downloader.is_valid_url(url):
-            if not self._transcribe_url():
-                self._scrape_url()
+            if self._downloader.is_media_site(url) or not self._scrape_url():
+                self._transcribe_url()
             return
         if url:
             log.warn("Clipboard has no link and no media file path")

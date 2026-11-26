@@ -71,20 +71,35 @@ def test_empty_clipboard_does_nothing():
     local.assert_not_called()
 
 
-def test_link_that_is_not_media_falls_back_to_article_scraping():
-    use_case, url, _local, scrape = _use_case([], "https://example.com/article")
+def test_article_link_is_read_without_touching_the_downloader():
+    use_case, url, local, scrape = _use_case([], "https://example.com/article")
+    use_case._downloader.is_media_site.return_value = False
+    scrape.return_value = True
 
-    url.return_value = False
     use_case.execute()
 
-    assert not _local.called
+    url.assert_not_called()
+    local.assert_not_called()
     scrape.assert_called_once_with()
 
 
-def test_working_media_link_does_not_scrape():
-    use_case, url, _local, scrape = _use_case([], "https://www.youtube.com/watch?v=x")
+def test_page_without_article_text_falls_back_to_generic_download():
+    use_case, url, local, scrape = _use_case([], "https://example.com/podcast/episode-7")
+    use_case._downloader.is_media_site.return_value = False
+    scrape.return_value = False
 
-    url.return_value = True
     use_case.execute()
 
-    assert not scrape.called
+    url.assert_called_once_with()
+    local.assert_not_called()
+
+
+def test_media_site_link_goes_straight_to_the_downloader():
+    use_case, url, local, scrape = _use_case([], "https://www.youtube.com/watch?v=x")
+    use_case._downloader.is_media_site.return_value = True
+
+    use_case.execute()
+
+    url.assert_called_once_with()
+    local.assert_not_called()
+    scrape.assert_not_called()

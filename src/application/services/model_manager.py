@@ -22,7 +22,8 @@ class ManagedModel(NamedTuple):
 
 
 class ModelManager:
-    def __init__(self) -> None:
+    def __init__(self, can_unload: Optional[Callable[[], bool]] = None) -> None:
+        self._can_unload = can_unload or (lambda: True)
         self._models: Dict[str, ManagedModel] = {}
         self._pending: Dict[str, str] = {}
         self._errors: Dict[str, str] = {}
@@ -53,7 +54,12 @@ class ModelManager:
     def run(self, name: str, action: str) -> bool:
         model = self._models[name]
         func = getattr(model, action)
-        if func is None or not self._mark(name, action):
+        if func is None:
+            return False
+        if action == "unload" and not self._can_unload():
+            log.warn(f"{model.name} is in use - wait until the current operation finishes")
+            return False
+        if not self._mark(name, action):
             return False
         threading.Thread(target=self._execute, args=(model, func, action), daemon=True).start()
         return True

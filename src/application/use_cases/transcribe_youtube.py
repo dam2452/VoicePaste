@@ -26,32 +26,32 @@ class TranscribeYouTubeUseCase:
         self._cache = cache
         self._notifier = notifier
 
-    def execute(self) -> bool:
+    def execute(self) -> None:
         # pylint: disable=too-many-try-statements
         try:
             url = self._clipboard.read_text().strip()
             if not url:
                 log.warn("Clipboard is empty")
-                return True
+                return
 
             if not self._downloader.is_valid_url(url):
                 log.warn(f"Not a link: [dim]{url[:80]}[/dim]")
-                return True
+                return
 
             cached = self._cache.get(url)
             if cached:
                 self._clipboard.write_text(cached.text)
                 log.clip("Cached transcription copied to clipboard")
-                return True
+                return
 
             log.info(f"Link: [dim]{url}[/dim]")
             self._notifier.update_status("downloading")
 
             audio = self._downloader.download_audio(url)
             if not audio:
-                log.warn("Not a media link - trying to read it as an article")
+                log.error("Audio download failed")
                 self._notifier.update_status("idle")
-                return False
+                return
 
             log.info(f"Transcribing: [italic]{audio.source_name}[/italic]")
             self._notifier.update_status("processing")
@@ -71,9 +71,7 @@ class TranscribeYouTubeUseCase:
                 log.warn("No transcription result")
 
             self._notifier.update_status("idle")
-            return True
 
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"YouTube transcription error: {e}")
             self._notifier.update_status("idle")
-            return True

@@ -65,7 +65,7 @@ class FallbackSummarizerBackend(SummarizerBackend):
             return self._primary.summarize(text, system_prompt)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             reason = _short_reason(exc)
-        if self._prepare and self._prepare():
+        if self._prepare and _attempt(self._prepare):
             try:
                 return self._primary.summarize(text, system_prompt)
             except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -74,6 +74,14 @@ class FallbackSummarizerBackend(SummarizerBackend):
         if self._fallback is None:
             self._fallback = self._build_fallback()
         return self._fallback.summarize(text, system_prompt)
+
+
+def _attempt(prepare: Callable[[], bool]) -> bool:
+    try:
+        return prepare()
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        log.warn(f"Could not prepare the summarization API ({_short_reason(exc)})")
+        return False
 
 
 def _short_reason(exc: Exception) -> str:
