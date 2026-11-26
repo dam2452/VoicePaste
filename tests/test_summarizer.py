@@ -1,82 +1,193 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import (
+    MagicMock,
+    patch,
+)
 
-from src.summarizer import Summarizer
+import pytest
+import requests
+
+import src.infrastructure.ai.summarizer as sm
+from src.infrastructure.ai.summarizer import (
+    OpenAICompatibleSummarizerBackend,
+    Summarizer,
+)
+
+
+def _ok_response(content="ok"):
+    response = MagicMock()
+    response.json.return_value = {"choices": [{"message": {"content": content}}]}
+    return response
+
+
+def _summarizer(api_key="", model="m"):
+    summarizer = Summarizer()
+    summarizer.set_backend(OpenAICompatibleSummarizerBackend("http://localhost:11434/v1", api_key, model))
+    return summarizer
 
 
 def test_summarizer_defaults():
     s = Summarizer()
-    assert s._api_url == ""
-    assert s._model == ""
+
     assert "Summarize" in s._system_prompt
+    assert s._backend is None
 
 
-def test_summarizer_configure():
-    s = Summarizer()
-    s.configure(
-        api_url="http://localhost:11434/v1",
-        api_key="test-key",
-        model="llama3",
-        system_prompt="Custom prompt",
-    )
-    assert s._api_url == "http://localhost:11434/v1"
-    assert s._api_key == "test-key"
-    assert s._model == "llama3"
-    assert s._system_prompt == "Custom prompt"
+def test_summarize_without_backend_raises():
+    with pytest.raises(RuntimeError):
+        Summarizer().summarize("text")
 
 
-def test_summarizer_configure_strips_trailing_slash():
-    s = Summarizer()
-    s.configure(api_url="http://localhost:11434/v1/", api_key="", model="m")
-    assert s._api_url == "http://localhost:11434/v1"
+def test_backend_strips_trailing_slash():
+    assert OpenAICompatibleSummarizerBackend("http://localhost:11434/v1/")._api_url == "http://localhost:11434/v1"
 
 
-def test_summarizer_summarize_success():
-    s = Summarizer()
-    s.configure(api_url="http://localhost:11434/v1", api_key="k", model="llama3")
-
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.json.return_value = {
-        "choices": [{"message": {"content": "Short summary."}}],
-    }
-    mock_resp.raise_for_status = MagicMock()
-
-    with patch("src.summarizer.requests.post", return_value=mock_resp) as mock_post:
-        result = s.summarize("Long text to summarize")
+def test_summarize_success():
+    with patch.object(sm.requests, "post", return_value=_ok_response("Short summary.")) as post:
+        result = _summarizer(model="llama3").summarize("Long text to summarize")
 
     assert result == "Short summary."
-    mock_post.assert_called_once()
-    call_kwargs = mock_post.call_args
-    assert call_kwargs[1]["json"]["model"] == "llama3"
-    assert call_kwargs[1]["json"]["messages"][0]["role"] == "system"
-    assert call_kwargs[1]["json"]["messages"][1]["content"] == "Long text to summarize"
+    url = post.call_args[0][0]
+    payload = post.call_args[1]["json"]
+    assert url == "http://localhost:11434/v1/chat/completions"
+    assert payload["model"] == "llama3"
+    assert payload["messages"][0]["role"] == "system"
+    assert payload["messages"][1]["content"] == "Long text to summarize"
+
+
+def test_explicit_prompt_overrides_default():
+    with patch.object(sm.requests, "post", return_value=_ok_response()) as post:
+        _summarizer().summarize("text", system_prompt="Custom prompt")
+
+    assert post.call_args[1]["json"]["messages"][0]["content"] == "Custom prompt"
 
 
 def test_summarizer_sends_api_key():
-    s = Summarizer()
-    s.configure(api_url="http://localhost:11434/v1", api_key="my-key", model="m")
+    with patch.object(sm.requests, "post", return_value=_ok_response()) as post:
+        _summarizer(api_key="my-key").summarize("text")
 
-    mock_resp = MagicMock()
-    mock_resp.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
-    mock_resp.raise_for_status = MagicMock()
-
-    with patch("src.summarizer.requests.post", return_value=mock_resp) as mock_post:
-        s.summarize("text")
-
-    headers = mock_post.call_args[1]["headers"]
-    assert headers["Authorization"] == "Bearer my-key"
+    assert post.call_args[1]["headers"]["Authorization"] == "Bearer my-key"
 
 
 def test_summarizer_no_api_key_no_auth_header():
-    s = Summarizer()
-    s.configure(api_url="http://localhost:11434/v1", api_key="", model="m")
+    with patch.object(sm.requests, "post", return_value=_ok_response()) as post:
+        _summarizer(api_key="").summarize("text")
 
-    mock_resp = MagicMock()
-    mock_resp.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
-    mock_resp.raise_for_status = MagicMock()
+    assert "Authorization" not in post.call_args[1]["headers"]
 
-    with patch("src.summarizer.requests.post", return_value=mock_resp) as mock_post:
-        s.summarize("text")
 
-    headers = mock_post.call_args[1]["headers"]
-    assert "Authorization" not in headers
+class _Backend:
+    def __init__(self, result="summary", error=None):
+        self.result = result
+        self.error = error
+        self.calls = []
+
+    def summarize(self, text, _system_prompt):
+        self.calls.append(text)
+        if self.error:
+            raise self.error
+        return self.result
+
+
+def _fallback(primary, fallback):
+    built = []
+    backend = sm.FallbackSummarizerBackend(primary, lambda: built.append(fallback) or fallback)
+    return backend, built
+
+
+def test_fallback_is_not_used_when_api_works():
+    primary, local = _Backend(), _Backend("local summary")
+    backend, built = _fallback(primary, local)
+
+    assert backend.summarize("text", "prompt") == "summary"
+    assert not built
+
+
+@pytest.mark.parametrize(
+    "error", [
+        requests.ConnectionError("connection refused"),
+        requests.Timeout("read timed out"),
+        requests.HTTPError("400 Client Error: Bad Request"),
+        RuntimeError("empty answer"),
+    ],
+)
+def test_api_failure_uses_local_model_and_shows_one_message(error):
+    primary, local = _Backend(error=error), _Backend("local summary")
+    backend, _built = _fallback(primary, local)
+
+    assert backend.summarize("text", "prompt") == "local summary"
+    assert local.calls == ["text"]
+
+
+def test_fallback_is_built_once_and_reused(monkeypatch):
+    shown = []
+    monkeypatch.setattr(sm.log, "warn", shown.append)
+    primary, local = _Backend(error=requests.ConnectionError("down")), _Backend("local summary")
+    backend, built = _fallback(primary, local)
+
+    backend.summarize("a", "prompt")
+    backend.summarize("b", "prompt")
+
+    assert len(built) == 1
+    assert local.calls == ["a", "b"]
+    assert len(shown) == 2
+    assert "no connection" in shown[0] and "local model" in shown[0]
+
+
+def test_local_model_failure_is_reported():
+    primary = _Backend(error=requests.ConnectionError("down"))
+    local = _Backend(error=RuntimeError("Could not start the local LLM"))
+    backend, _built = _fallback(primary, local)
+
+    with pytest.raises(RuntimeError, match="Could not start the local LLM"):
+        backend.summarize("text", "prompt")
+
+
+def test_primary_connects_quickly_but_allows_long_answers(monkeypatch):
+    posted = {}
+    monkeypatch.setattr(sm.requests, "post", lambda *a, **k: posted.update(k) or _ok_response())
+    OpenAICompatibleSummarizerBackend("http://localhost:1234/v1", timeout=120).summarize("t", "p")
+
+    assert posted["timeout"] == (5, 120)
+
+
+def test_fallback_recovers_api_with_prepare_step(monkeypatch):
+    shown = []
+    monkeypatch.setattr(sm.log, "warn", shown.append)
+    calls = []
+
+    def flaky(text, _prompt):
+        calls.append(text)
+        if len(calls) == 1:
+            raise requests.ConnectionError("down")
+        return "api summary"
+
+    primary, local = _Backend(), _Backend("local summary")
+    primary.summarize = flaky
+    backend, built = _fallback(primary, local)
+    backend._prepare = lambda: True
+
+    assert backend.summarize("text", "prompt") == "api summary"
+    assert not built
+    assert not shown
+
+
+def test_prepare_step_failure_still_uses_local_model(monkeypatch):
+    shown = []
+    monkeypatch.setattr(sm.log, "warn", shown.append)
+    primary, local = _Backend(error=requests.HTTPError("400 Client Error: Bad Request")), _Backend("local summary")
+    backend, _built = _fallback(primary, local)
+    backend._prepare = lambda: False
+
+    assert backend.summarize("text", "prompt") == "local summary"
+    assert "Bad Request" in shown[0]
+
+
+def test_prepare_step_that_fails_again_uses_local_model(monkeypatch):
+    shown = []
+    monkeypatch.setattr(sm.log, "warn", shown.append)
+    primary, local = _Backend(error=requests.ConnectionError("down")), _Backend("local summary")
+    backend, _built = _fallback(primary, local)
+    backend._prepare = lambda: True
+
+    assert backend.summarize("text", "prompt") == "local summary"
+    assert "no connection" in shown[0]

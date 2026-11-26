@@ -1,7 +1,16 @@
-from abc import ABC, abstractmethod
-from typing import Optional
+from abc import (
+    ABC,
+    abstractmethod,
+)
+from typing import (
+    Callable,
+    Optional,
+)
 
 import requests
+
+from src import log
+from src.infrastructure.ai.gemini_client import generate as gemini_generate
 
 
 class SummarizerBackend(ABC):
@@ -11,13 +20,16 @@ class SummarizerBackend(ABC):
 
 
 class OpenAICompatibleSummarizerBackend(SummarizerBackend):
-    def __init__(self, api_url: str, api_key: str = "", model: str = ""):
+    def __init__(self, api_url: str, api_key: str = "", model: str = "", extra_payload: Optional[dict] = None, timeout: int = 120):
         self._api_url = api_url.rstrip("/")
         self._api_key = api_key
         self._model = model
+        self._extra_payload = extra_payload or {}
+        self._timeout = timeout
 
     def summarize(self, text: str, system_prompt: str) -> str:
         url = f"{self._api_url}/chat/completions"
+        timeout = self._timeout if isinstance(self._timeout, tuple) else (5, self._timeout)
         headers: dict = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
@@ -28,11 +40,50 @@ class OpenAICompatibleSummarizerBackend(SummarizerBackend):
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": text},
             ],
+            **self._extra_payload,
         }
 
-        response = requests.post(url, json=payload, headers=headers, timeout=120)
+        response = requests.post(url, json=payload, headers=headers, timeout=timeout)
         response.raise_for_status()
         return response.json()["choices"][0]["message"]["content"].strip()
+
+
+class FallbackSummarizerBackend(SummarizerBackend):
+    def __init__(
+        self,
+        primary: SummarizerBackend,
+        build_fallback: Callable[[], SummarizerBackend],
+        prepare: Optional[Callable[[], bool]] = None,
+    ):
+        self._primary = primary
+        self._build_fallback = build_fallback
+        self._prepare = prepare
+        self._fallback: Optional[SummarizerBackend] = None
+
+    def summarize(self, text: str, system_prompt: str) -> str:
+        try:
+            return self._primary.summarize(text, system_prompt)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            reason = _short_reason(exc)
+        if self._prepare and self._prepare():
+            try:
+                return self._primary.summarize(text, system_prompt)
+            except Exception as exc:  # pylint: disable=broad-exception-caught
+                reason = _short_reason(exc)
+        log.warn(f"Summarization API unavailable ({reason}) - using the local model")
+        if self._fallback is None:
+            self._fallback = self._build_fallback()
+        return self._fallback.summarize(text, system_prompt)
+
+
+def _short_reason(exc: Exception) -> str:
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f"HTTP {exc.response.status_code} {exc.response.reason}"
+    if isinstance(exc, requests.ConnectionError):
+        return "no connection"
+    if isinstance(exc, requests.Timeout):
+        return "timeout"
+    return str(exc)[:120]
 
 
 class GeminiSummarizerBackend(SummarizerBackend):
@@ -41,17 +92,10 @@ class GeminiSummarizerBackend(SummarizerBackend):
         self._model = model
 
     def summarize(self, text: str, system_prompt: str) -> str:
-        from google import genai  # pylint: disable=no-name-in-module
-        from google.genai import types  # pylint: disable=no-name-in-module
+        from google.genai import types  # pylint: disable=import-outside-toplevel
 
-        client = genai.Client(api_key=self._api_key)
-        response = client.models.generate_content(
-            model=self._model,
-            contents=text,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-            ),
-        )
+        config = types.GenerateContentConfig(system_instruction=system_prompt)
+        response = gemini_generate(self._api_key, self._model, text, config)
         return response.text.strip()
 
 
