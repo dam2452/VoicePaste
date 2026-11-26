@@ -1,9 +1,13 @@
-import threading
 from pathlib import Path
-from typing import Callable, Optional
+import threading
+from typing import (
+    Callable,
+    List,
+    Optional,
+)
 
-from src.core.interfaces import IClipboard
 from src import log
+from src.core.interfaces import IClipboard
 
 
 class ConcatenateFilesUseCase:
@@ -18,17 +22,24 @@ class ConcatenateFilesUseCase:
         self._open_dialog = open_dialog
 
     def execute(self) -> None:
-        clipboard_text = self._clipboard.read_text()
-        if not clipboard_text:
-            log.warn("Clipboard is empty")
-            return
+        paths = [Path(p) for p in self._clipboard.read_file_paths()]
+        if not paths:
+            paths = self._paths_from_text(self._clipboard.read_text())
 
-        text = clipboard_text.strip().strip('"').strip("'")
-        if Path(text).is_dir():
-            log.info(f"Folder detected - opening dialog: [dim]{text}[/dim]")
+        folders = [p for p in paths if p.is_dir()]
+        if folders:
+            log.info(f"Folder detected - opening dialog: [dim]{folders[0]}[/dim]")
             if self._open_dialog:
-                threading.Thread(target=self._open_dialog, args=(text,), daemon=True).start()
+                threading.Thread(target=self._open_dialog, args=(str(folders[0]),), daemon=True).start()
             return
+        files = [p for p in paths if p.is_file()]
+        if files:
+            log.info(self._concat_session.concat_paths(files))
+        elif self._clipboard.read_text().strip():
+            log.warn("Clipboard has no file or folder path")
+        else:
+            log.warn("Clipboard is empty")
 
-        message = self._concat_session.process_clipboard(clipboard_text)
-        log.info(message)
+    @staticmethod
+    def _paths_from_text(text: str) -> List[Path]:
+        return [Path(line) for line in (l.strip().strip('"').strip("'") for l in text.splitlines()) if line]

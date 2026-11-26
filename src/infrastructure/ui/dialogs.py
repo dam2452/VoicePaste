@@ -5,8 +5,16 @@ from typing import Callable
 
 import customtkinter as ctk
 
-from src.infrastructure.ui.dialog_utils import ACCENT, BG, DIM, ERROR, FG, SURFACE, setup_window
 from src import log
+from src.infrastructure.ui.dialog_utils import (
+    ACCENT,
+    BG,
+    DIM,
+    ERROR,
+    FG,
+    SURFACE,
+    setup_window,
+)
 
 
 def show_youtube_dialog(
@@ -18,7 +26,7 @@ def show_youtube_dialog(
         try:
             _run_youtube_dialog(on_url, is_youtube_url, initial_clipboard)
         except Exception as e:  # pylint: disable=broad-exception-caught
-            log.error(f"YouTube dialog error: {e}")
+            log.error(f"Link dialog error: {e}")
 
     threading.Thread(target=_run, daemon=True).start()
 
@@ -29,17 +37,17 @@ def _run_youtube_dialog(
     initial_clipboard: str,
 ) -> None:
     win = ctk.CTk()
-    setup_window(win, "AIToys - Transcribe YouTube", 540, 240)
+    setup_window(win, "AIToys - Transcribe Link", 560, 220)
 
     content = ctk.CTkFrame(win, fg_color=BG)
     content.pack(fill="both", expand=True, padx=24, pady=20)
 
     ctk.CTkLabel(
-        content, text="Transcribe YouTube Video",
+        content, text="Transcribe link",
         font=ctk.CTkFont(size=20, weight="bold"), text_color=FG,
     ).pack(anchor="w")
     ctk.CTkLabel(
-        content, text="Paste a YouTube URL and press Enter or Transcribe.",
+        content, text="Paste a video link (YouTube, Vimeo and other sites) and press Enter.",
         font=ctk.CTkFont(size=12), text_color=DIM,
     ).pack(anchor="w", pady=(2, 12))
 
@@ -50,7 +58,7 @@ def _run_youtube_dialog(
 
     url_entry = ctk.CTkEntry(
         content, fg_color=SURFACE, border_color=SURFACE,
-        text_color=FG, placeholder_text="https://www.youtube.com/watch?v=...",
+        text_color=FG, placeholder_text="https://...",
         font=ctk.CTkFont(size=13), height=38,
     )
     url_entry.pack(fill="x", pady=(0, 4))
@@ -67,7 +75,7 @@ def _run_youtube_dialog(
     def on_ok() -> None:
         url = url_entry.get().strip()
         if not url:
-            status_label.configure(text="Paste a YouTube URL first.")
+            status_label.configure(text="Paste a link first.")
             return
         result['url'] = url
         win.destroy()

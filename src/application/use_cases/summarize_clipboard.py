@@ -1,5 +1,9 @@
-from src.core.interfaces import IAppNotifier, IClipboard, ISummarizer
 from src import log
+from src.core.interfaces import (
+    IAppNotifier,
+    IClipboard,
+    ISummarizer,
+)
 
 
 class SummarizeClipboardUseCase:

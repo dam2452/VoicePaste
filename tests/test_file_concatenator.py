@@ -1,10 +1,10 @@
 from pathlib import Path
 import tempfile
-import time
 
-from src.file_concatenator import (
+from src.infrastructure.ui.file_concatenator import (
     ConcatenatorSession,
     concatenate_files,
+    concatenate_specific_files,
     is_excluded,
     read_file_safe,
 )
@@ -123,117 +123,47 @@ def test_concatenate_extension_without_dot():
         assert "test.py" in result
 
 
-def test_session_set_folder():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        session = ConcatenatorSession()
-        msg = session.process_clipboard(tmpdir)
+def test_specific_files_keep_clipboard_order(tmp_path):
+    for name in ("a.py", "b.py", "c.py"):
+        (tmp_path / name).write_text(f"# {name}\n", encoding='utf-8')
 
-        assert "Folder set:" in msg
-        assert session.folder_path == str(Path(tmpdir).resolve())
+    result = concatenate_specific_files([tmp_path / "c.py", tmp_path / "a.py"], include_summary=False)
 
-
-def test_session_add_extension():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        (Path(tmpdir) / "test.py").write_text("pass\n", encoding='utf-8')
-        session = ConcatenatorSession()
-        session.process_clipboard(tmpdir)
-
-        msg = session.process_clipboard(str(Path(tmpdir) / "test.py"))
-
-        assert "Added extension: .py" in msg
-        assert ".py" in session.extensions
+    assert result.index("c.py") < result.index("a.py")
+    assert "b.py" not in result
 
 
-def test_session_auto_sets_folder_from_file():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        (Path(tmpdir) / "test.py").write_text("pass\n", encoding='utf-8')
-        session = ConcatenatorSession()
+def test_specific_files_across_drives_use_file_names(tmp_path, monkeypatch):
+    (tmp_path / "a.py").write_text("# a", encoding='utf-8')
+    monkeypatch.setattr("src.infrastructure.ui.file_concatenator.os.path.commonpath", lambda _paths: (_ for _ in ()).throw(ValueError("drives differ")))
 
-        msg = session.process_clipboard(str(Path(tmpdir) / "test.py"))
+    result = concatenate_specific_files([Path("C:/x/a.py"), tmp_path / "a.py"], include_summary=False)
 
-        assert "Folder auto-set" in msg
-        assert session.folder_path is not None
-        assert ".py" in session.extensions
+    assert "# FILE: a.py" in result
 
 
-def test_session_invalid_path():
-    session = ConcatenatorSession()
-    msg = session.process_clipboard("/nonexistent/path/xyz")
-    assert "Not a valid path" in msg
+def test_session_concatenates_immediately_and_reports(tmp_path):
+    for name in ("a.py", "b.py"):
+        (tmp_path / name).write_text(f"# {name}\n", encoding='utf-8')
+    (tmp_path / "big.py").write_text("x" * 600_000, encoding='utf-8')
+    results = []
+    statuses = []
+    session = ConcatenatorSession(on_complete=results.append, on_status=statuses.append)
+
+    message = session.concat_paths([tmp_path / "a.py", tmp_path / "b.py", tmp_path / "big.py"])
+
+    assert len(results) == 1
+    assert "a.py" in results[0] and "b.py" in results[0]
+    assert message == "Done: 2 of 3 files (1 skipped) / " + str(len(results[0])) + " chars copied to clipboard"
+    assert statuses[0] == "Concatenating 3 files..."
+    assert statuses[-1] == message
 
 
-def test_session_reset():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        session = ConcatenatorSession()
-        session.process_clipboard(tmpdir)
-        session.reset()
+def test_session_reports_files_it_could_not_read():
+    statuses = []
+    session = ConcatenatorSession(on_status=statuses.append)
 
-        assert session.folder_path is None
-        assert len(session.extensions) == 0
+    message = session.concat_paths([Path("Z:/missing/file.py")])
 
-
-def test_session_multiple_extensions():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        (Path(tmpdir) / "a.py").write_text("pass\n", encoding='utf-8')
-        (Path(tmpdir) / "b.js").write_text("//\n", encoding='utf-8')
-
-        session = ConcatenatorSession()
-        session.process_clipboard(tmpdir)
-        session.process_clipboard(str(Path(tmpdir) / "a.py"))
-        session.process_clipboard(str(Path(tmpdir) / "b.js"))
-
-        assert ".py" in session.extensions
-        assert ".js" in session.extensions
-
-
-def test_session_timeout_triggers_concatenation():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        (Path(tmpdir) / "test.py").write_text("# content\n", encoding='utf-8')
-
-        result_holder = {'result': None}
-
-        def on_complete(result):
-            result_holder['result'] = result
-
-        session = ConcatenatorSession(on_complete=on_complete, extension_timeout=0.1)
-        session.process_clipboard(tmpdir)
-        session.process_clipboard(str(Path(tmpdir) / "test.py"))
-
-        time.sleep(0.3)
-
-        result = result_holder['result']
-        assert result is not None
-        assert "test.py" in str(result)
-
-
-def test_session_get_status():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        (Path(tmpdir) / "test.py").write_text("pass\n", encoding='utf-8')
-
-        session = ConcatenatorSession()
-        assert "No folder set" in session.get_status()
-
-        session.process_clipboard(tmpdir)
-        assert "No extensions yet" in session.get_status()
-
-        session.process_clipboard(str(Path(tmpdir) / "test.py"))
-        assert ".py" in session.get_status()
-
-
-def test_session_multiple_files_in_clipboard():
-    with tempfile.TemporaryDirectory() as tmpdir:
-        subdir = Path(tmpdir) / "src"
-        subdir.mkdir()
-        (subdir / "a.py").write_text("# a\n", encoding='utf-8')
-        (subdir / "b.py").write_text("# b\n", encoding='utf-8')
-        (subdir / "c.js").write_text("// c\n", encoding='utf-8')
-
-        clipboard_text = f"{subdir / 'a.py'}\n{subdir / 'b.py'}\n{subdir / 'c.js'}"
-
-        session = ConcatenatorSession()
-        msg = session.process_clipboard(clipboard_text)
-
-        assert "Detected 3 files" in msg
-        assert ".py" in session.extensions
-        assert ".js" in session.extensions
-        assert session.folder_path is not None
+    assert message == "None of the files could be read as text"
+    assert statuses[-1] == message

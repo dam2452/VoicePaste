@@ -8,6 +8,7 @@ from typing import (
     Hashable,
     Optional,
     Set,
+    Tuple,
 )
 
 from pynput import keyboard
@@ -19,7 +20,7 @@ CMD = 'cmd'
 ALT = 'alt'
 SHIFT = 'shift'
 
-_REQUIRED: FrozenSet[str] = frozenset({CTRL, CMD})
+REQUIRED: FrozenSet[str] = frozenset({CTRL, CMD, ALT})
 _VK = {
     CTRL: (0x11,),
     CMD: (0x5B, 0x5C),
@@ -51,13 +52,13 @@ def _modifiers_down(held: Set) -> FrozenSet[str]:
 
 class HotkeyManager:
     def __init__(self) -> None:
-        self._bindings: Dict[str, Callable[[], None]] = {}
+        self._bindings: Dict[Tuple[FrozenSet[str], str], Callable[[], None]] = {}
         self._pressed: Set[Hashable] = set()
         self._held: Set = set()
         self._listener: Optional[keyboard.Listener] = None
 
-    def bind(self, key_char: str, callback: Callable[[], None]) -> None:
-        self._bindings[key_char.lower()] = callback
+    def bind(self, key_char: str, callback: Callable[[], None], modifiers: FrozenSet[str] = REQUIRED) -> None:
+        self._bindings[(frozenset(modifiers), key_char.lower())] = callback
 
     def start(self) -> None:
         self._listener = keyboard.Listener(
@@ -73,10 +74,11 @@ class HotkeyManager:
     def _on_press(self, key) -> None:
         try:
             self._held.add(key)
-            if _modifiers_down(self._held) != _REQUIRED:
+            held = _modifiers_down(self._held)
+            if not any(held == modifiers for modifiers, _ in self._bindings):
                 self._pressed.clear()
                 return
-            callback = self._callback_for(key)
+            callback = self._callback_for(key, held)
             if callback is not None:
                 self._pressed.add(self._key_id(key))
                 threading.Thread(target=callback, daemon=True).start()
@@ -87,17 +89,17 @@ class HotkeyManager:
         try:
             self._held.discard(key)
             self._pressed.discard(self._key_id(key))
-            if _modifiers_down(self._held) != _REQUIRED:
+            if not any(_modifiers_down(self._held) == modifiers for modifiers, _ in self._bindings):
                 self._pressed.clear()
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"Hotkey release handler error: {e}")
 
-    def _callback_for(self, key) -> Optional[Callable[[], None]]:
+    def _callback_for(self, key, modifiers: FrozenSet[str]) -> Optional[Callable[[], None]]:
         key_id = self._key_id(key)
         if key_id in self._pressed:
             return None
-        for letter, callback in self._bindings.items():
-            if key_id in (ord(letter.upper()), letter):
+        for (bound_modifiers, letter), callback in self._bindings.items():
+            if bound_modifiers == modifiers and key_id in (ord(letter.upper()), letter):
                 return callback
         return None
 

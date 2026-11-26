@@ -3,11 +3,14 @@ import threading
 from pynput import keyboard
 import pytest
 
-from src.hotkeys import label
+from src.hotkeys import (
+    bindings,
+    label,
+)
 import src.infrastructure.ui.hotkey_manager as hm
 from src.infrastructure.ui.hotkey_manager import HotkeyManager
 
-READY = frozenset({'ctrl', 'cmd'})
+READY = frozenset({'ctrl', 'cmd', 'alt'})
 
 
 def _key(letter, char=None):
@@ -31,6 +34,49 @@ class Harness:
 
     def not_fired(self):
         return not self.done.wait(timeout=0.5)
+
+
+def test_binding_with_other_modifiers_uses_them(monkeypatch):
+    h = Harness(monkeypatch, held=frozenset({'ctrl', 'cmd', 'shift'}))
+    h.manager.bind('v', h.record, frozenset({'ctrl', 'cmd', 'shift'}))
+
+    h.manager._on_press(_key('v'))
+
+    assert h.fired()
+    assert len(h.calls) == 1
+
+
+def test_same_letter_under_two_modifier_sets(monkeypatch):
+    h = Harness(monkeypatch, held=frozenset({'ctrl', 'cmd', 'shift'}))
+    h.manager.bind('v', lambda: h.calls.append('alt'), READY)
+    h.manager.bind('v', h.record, frozenset({'ctrl', 'cmd', 'shift'}))
+
+    h.manager._on_press(_key('v'))
+
+    assert h.fired()
+    assert len(h.calls) == 1
+
+
+def test_hotkey_settings(monkeypatch):
+    monkeypatch.setenv("HOTKEY_PREFIX", "ctrl+win+shift+")
+    monkeypatch.setenv("HOTKEY_VOICE", "Ctrl+Alt+9")
+    monkeypatch.setenv("HOTKEY_TTS", "Alt+Shift+L")
+
+    assert bindings("voice") == [(frozenset({'ctrl', 'alt'}), '9')]
+    assert label("voice") == "Ctrl+Alt+9"
+    assert bindings("transcribe") == [(frozenset({'ctrl', 'cmd', 'shift'}), 'f')]
+    assert label("transcribe") == "Ctrl+Win+Shift+F"
+    monkeypatch.setenv("HOTKEY_TRANSCRIBE", "Ctrl+Alt+T, Ctrl+Shift+G")
+    assert bindings("transcribe") == [(frozenset({'ctrl', 'alt'}), 't'), (frozenset({'ctrl', 'shift'}), 'g')]
+    assert label("transcribe") == "Ctrl+Alt+T / Ctrl+Shift+G"
+    assert label("tts") == "Alt+Shift+L"
+
+
+def test_invalid_hotkey_setting_names_the_variable(monkeypatch):
+    monkeypatch.setenv("HOTKEY_SUMMARIZE", "Ctrl+Meta+S")
+
+    with pytest.raises(ValueError, match="HOTKEY_SUMMARIZE"):
+        bindings("summarize")
 
 
 def test_combo_triggers_callback(monkeypatch):
@@ -80,9 +126,9 @@ def test_plain_letter_does_not_trigger(monkeypatch):
     [
         frozenset({'ctrl'}),
         frozenset({'cmd'}),
-        READY | {'alt'},
+        READY - {'alt'},
         READY | {'shift'},
-        READY | {'alt', 'shift'},
+        frozenset({'ctrl', 'cmd'}),
     ],
 )
 def test_other_modifiers_do_not_trigger(monkeypatch, held):
@@ -149,13 +195,12 @@ def test_tracked_modifiers():
 @pytest.mark.parametrize(
     "action, expected",
     [
-        ("voice", "Ctrl+Win+V"),
-        ("youtube", "Ctrl+Win+Y"),
-        ("file", "Ctrl+Win+F"),
-        ("concat", "Ctrl+Win+K"),
-        ("tts", "Ctrl+Win+L"),
-        ("tts_summarize", "Ctrl+Win+R"),
-        ("summarize", "Ctrl+Win+S"),
+        ("voice", "Ctrl+Win+Alt+V"),
+        ("transcribe", "Ctrl+Win+Alt+F"),
+        ("concat", "Ctrl+Win+Alt+K"),
+        ("tts", "Ctrl+Win+Alt+L"),
+        ("audio_file", "Ctrl+Win+Alt+A"),
+        ("summarize", "Ctrl+Win+Alt+S"),
     ],
 )
 def test_labels(action, expected):

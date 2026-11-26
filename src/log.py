@@ -66,8 +66,8 @@ def xscr(text: str, chars: int | None = None) -> None:
 
 
 def segment(idx: int, text: str, confidence: float) -> None:
-    bar = _conf_bar(confidence)
-    _line("SEG", "dim", f"[dim]{idx}[/dim]  {bar}  [italic]{text.strip()}[/italic]")
+    conf_bar = _conf_bar(confidence)
+    _line("SEG", "dim", f"[dim]{idx}[/dim]  {conf_bar}  [italic]{text.strip()}[/italic]")
 
 
 def _conf_bar(logprob: float) -> str:
@@ -85,11 +85,10 @@ def startup_banner() -> None:
 
     for action, desc in (
         ("voice", "Start / stop voice recording"),
-        ("youtube", "Transcribe YouTube URL from clipboard"),
-        ("file", "Transcribe audio/video file from clipboard"),
+        ("transcribe", "Transcribe link or media file from clipboard"),
         ("concat", "Concatenate files"),
         ("tts", "Read clipboard aloud / Stop"),
-        ("tts_summarize", "Summarize & read aloud / Stop"),
+        ("audio_file", "Clipboard text -> audio file in clipboard"),
         ("summarize", "Summarize clipboard"),
     ):
         table.add_row(hotkey_label(action), desc)

@@ -38,13 +38,21 @@ def _setup_cuda_dlls() -> None:
 
 _setup_cuda_dlls()
 
+# pylint: disable=wrong-import-position
 from src import log
 from src.application.services.cache_manager import TranscriptionCacheManager
+from src.application.services.model_manager import (
+    ManagedModel,
+    ModelManager,
+)
 from src.application.services.tts_audio_cache import TTSAudioCache
 from src.application.use_cases.concatenate_files import ConcatenateFilesUseCase
+from src.application.use_cases.generate_audio_file import GenerateAudioFileUseCase
 from src.application.use_cases.process_tts import ProcessTTSUseCase
 from src.application.use_cases.record_voice import RecordVoiceUseCase
+from src.application.use_cases.scrape_article import ScrapeArticleUseCase
 from src.application.use_cases.summarize_clipboard import SummarizeClipboardUseCase
+from src.application.use_cases.transcribe_clipboard import TranscribeClipboardUseCase
 from src.application.use_cases.transcribe_file import TranscribeFileUseCase
 from src.application.use_cases.transcribe_youtube import TranscribeYouTubeUseCase
 from src.core.dtos import CacheEntry
@@ -52,9 +60,13 @@ from src.env_config import (
     get as env_get,
     load_env,
 )
-from src.hotkeys import KEYS
+from src.hotkeys import bindings
 from src.infrastructure.ai.faster_whisper_transcriber import FasterWhisperTranscriber
+from src.infrastructure.ai.lm_studio import LmStudioClient
+from src.infrastructure.ai.local_llm import LocalLlmBackend
+from src.infrastructure.ai.omnivoice_local import OmniVoiceLocalBackend
 from src.infrastructure.ai.summarizer import (
+    FallbackSummarizerBackend,
     GeminiSummarizerBackend,
     OpenAICompatibleSummarizerBackend,
     Summarizer,
@@ -66,10 +78,17 @@ from src.infrastructure.ai.tts_engine import (
     OpenAICompatibleBackend,
     TTSEngine,
 )
+from src.infrastructure.system.audio_devices import AudioDeviceSettings
 from src.infrastructure.system.audio_recorder import AudioRecorder
 from src.infrastructure.system.local_file_processor import LocalFileProcessor
 from src.infrastructure.system.os_clipboard import OsClipboard
+from src.infrastructure.system.web_scraper import ArticleScraper
+from src.infrastructure.system.voice_library import VoiceLibrary
 from src.infrastructure.system.yt_dlp_downloader import YtDlpDownloader
+from src.infrastructure.ui.app_window import (
+    AppWindow,
+    SelectRow,
+)
 from src.infrastructure.ui.dialogs import (
     show_file_dialog,
     show_youtube_dialog,
@@ -81,6 +100,7 @@ from src.infrastructure.ui.file_concatenator import (
 from src.infrastructure.ui.history_window import HistoryWindow
 from src.infrastructure.ui.hotkey_manager import HotkeyManager
 from src.infrastructure.ui.tray_icon import TrayIcon
+from src.infrastructure.ui.voice_dialog import open_voice_dialog
 
 
 def _build_tts_backend():
@@ -103,6 +123,14 @@ def _build_tts_backend():
             model=env_get("TTS_MODEL", "omnivoice"),
             voice=env_get("TTS_VOICE", "auto"),
         )
+    if backend == "omnivoice_local":
+        speed_raw = env_get("TTS_SPEED", "")
+        return OmniVoiceLocalBackend(
+            model_id=env_get("OMNIVOICE_MODEL_ID", "k2-fsa/OmniVoice"),
+            num_step=int(env_get("TTS_NUM_STEP", "32")),
+            speed=float(speed_raw) if speed_raw else None,
+            unload_after_seconds=int(env_get("TTS_UNLOAD_AFTER_SECONDS", "1800")),
+        )
     speed_raw = env_get("TTS_SPEED", "")
     return OmniVoiceBackend(
         api_url=env_get("TTS_API_URL", "http://localhost:5959"),
@@ -112,21 +140,70 @@ def _build_tts_backend():
     )
 
 
+def _local_llm():
+    return LocalLlmBackend(
+        model_repo=env_get("SUMM_LOCAL_MODEL_REPO", "unsloth/gemma-4-12b-it-GGUF"),
+        model_file=env_get("SUMM_LOCAL_MODEL_FILE", "gemma-4-12b-it-UD-Q4_K_XL.gguf"),
+        context=int(env_get("SUMM_LOCAL_CONTEXT", "32768")),
+        unload_after_seconds=int(env_get("SUMM_LOCAL_UNLOAD_AFTER_SECONDS", "1800")),
+        device=env_get("SUMM_LOCAL_DEVICE", "auto"),
+    )
+
+
 def _build_summarizer_backend():
-    backend = env_get("SUMM_BACKEND", "openai")
+    backend = env_get("SUMM_BACKEND", "local")
+    local_llm = _local_llm()
+    if backend == "local":
+        return local_llm, local_llm, None
     if backend == "gemini":
         api_key = env_get("GEMINI_API_KEY", "")
         if not api_key:
             raise RuntimeError("SUMM_BACKEND=gemini requires GEMINI_API_KEY to be set.")
-        return GeminiSummarizerBackend(
+        primary = GeminiSummarizerBackend(
             api_key=api_key,
             model=env_get("SUMM_MODEL", "gemini-3-flash-preview"),
         )
-    return OpenAICompatibleSummarizerBackend(
-        api_url=env_get("SUMM_API_URL", "http://localhost:1234/v1"),
-        api_key=env_get("SUMM_API_KEY", ""),
-        model=env_get("SUMM_MODEL", "google/gemma-4-26b-a4b"),
-    )
+    else:
+        lm_api_url = env_get("SUMM_API_URL", "http://localhost:1234/v1")
+        primary = OpenAICompatibleSummarizerBackend(
+            api_url=lm_api_url,
+            api_key=env_get("SUMM_API_KEY", ""),
+            model=env_get("SUMM_MODEL", ""),
+        )
+    if backend != "openai":
+        return FallbackSummarizerBackend(primary, lambda: local_llm), local_llm, None
+    lm_studio = LmStudioClient(lm_api_url, env_get("SUMM_MODEL", ""))
+    return FallbackSummarizerBackend(primary, lambda: local_llm, lm_studio.ensure_ready), local_llm, lm_studio
+
+
+def _managed_models(transcriber, local_llm, tts_backend, lm_studio) -> list:
+    models = [
+        ManagedModel(
+            name=f"Whisper {transcriber.model_size} (transcription)",
+            loaded=lambda: transcriber.model is not None,
+            load=transcriber.load_model, unload=transcriber.unload_model, state=transcriber.get_model_status,
+        ), ManagedModel(
+            name=f"Local LLM ({local_llm.model_name})",
+            loaded=local_llm.is_loaded, load=local_llm.load, unload=local_llm.unload,
+        ),
+    ]
+    if isinstance(tts_backend, OmniVoiceLocalBackend):
+        models.append(
+            ManagedModel(
+                name="OmniVoice (speech)", loaded=tts_backend.is_loaded, load=tts_backend.load, unload=tts_backend.unload,
+            ),
+        )
+    if lm_studio:
+        model_id = env_get("SUMM_MODEL", "")
+        models.append(
+            ManagedModel(
+                name=f"LM Studio: {model_id.split('/')[-1]}",
+                loaded=lambda: lm_studio.is_loaded(model_id),
+                load=lambda: lm_studio.load(model_id), unload=lambda: lm_studio.unload(model_id),
+                state=lambda: lm_studio.state(model_id),
+            ),
+        )
+    return models
 
 
 def _load_prompt(filename: str) -> str:
@@ -162,7 +239,7 @@ def list_devices() -> None:
     log.console.print(table)
 
 
-def main() -> None:
+def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     parser = argparse.ArgumentParser(description="AIToys - Voice to text with clipboard")
     parser.add_argument("--keep-model-loaded", action="store_true")
     parser.add_argument("--device", type=int)
@@ -179,20 +256,28 @@ def main() -> None:
     clipboard = OsClipboard()
     cache = TranscriptionCacheManager()
 
-    recorder = AudioRecorder(device_id=args.device)
+    audio_devices = AudioDeviceSettings()
+    recorder = AudioRecorder(device_id=args.device if args.device is not None else audio_devices.index("input"))
     transcriber = FasterWhisperTranscriber(
         keep_model_loaded=args.keep_model_loaded,
         gpu_profile=args.gpu_profile,
     )
-    yt_downloader = YtDlpDownloader(cookies_from_browser=env_get("YT_COOKIES_BROWSER", "firefox"))
+    yt_downloader = YtDlpDownloader(cookies_from_browser=env_get("YT_COOKIES_BROWSER", ""))
     file_processor = LocalFileProcessor()
 
+    tts_backend = _build_tts_backend()
+    if hasattr(tts_backend, "voices"):
+        tts_backend._library = VoiceLibrary()
     tts_engine = TTSEngine()
-    tts_engine.set_backend(_build_tts_backend())
+    tts_engine.set_backend(tts_backend)
+    tts_engine.set_device(audio_devices.index("output"))
     tts_audio_cache = TTSAudioCache()
 
     summarizer = Summarizer()
-    summarizer.set_backend(_build_summarizer_backend())
+    summarizer_backend, local_llm, lm_studio = _build_summarizer_backend()
+    summarizer.set_backend(summarizer_backend)
+    model_manager = ModelManager()
+    model_manager.register(*_managed_models(transcriber, local_llm, tts_backend, lm_studio))
     base_prompt = _load_prompt("summarize.txt")
     if base_prompt:
         summarizer.set_system_prompt(base_prompt)
@@ -220,8 +305,48 @@ def main() -> None:
         shutdown_event.set()
         sys.exit(0)
 
+    history_window = HistoryWindow(
+        get_history=lambda: _cache_to_history(cache),
+        copy_from_history=lambda key: _copy_from_cache(key, cache, clipboard),
+        delete_from_history=cache.delete,
+    )
+
+    def _audio_row(kind: str, title: str, apply) -> SelectRow:
+        def choose(name: str) -> None:
+            audio_devices.set(kind, name)
+            index = audio_devices.index(kind)
+            apply(index)
+            log.audio_info(f"{title}: {audio_devices.label(kind)}")
+        return SelectRow(
+            title, [audio_devices.auto_label(kind), *audio_devices.names(kind)], audio_devices.label(kind), choose,
+        )
+
+    def _add_voice() -> None:
+        open_voice_dialog(tts_backend.voices, tts_backend.create_voice)
+
+    has_voices = hasattr(tts_backend, "voices")
+    app_window = AppWindow(
+        model_manager.models(), model_manager.state, model_manager.run,
+        selects=lambda: [
+            _audio_row("input", "Microphone", recorder.set_device),
+            _audio_row("output", "Speakers", tts_engine.set_device),
+        ],
+        voices=tts_backend.voices if has_voices else lambda: [],
+        get_voice=tts_backend.selected_voice if has_voices else (lambda: None),
+        on_select_voice=tts_backend.select_voice if has_voices else (lambda _name: None),
+        on_add_voice=_add_voice if has_voices else (lambda: None),
+        on_delete_voice=tts_backend.delete_voice if has_voices else (lambda _name: None),
+    )
+
     tray = TrayIcon(
         on_quit=on_quit,
+        on_open_app=app_window.show,
+        models=model_manager.models(),
+        model_state=model_manager.state,
+        on_model_action=model_manager.run,
+        voices=tts_backend.voices if hasattr(tts_backend, "voices") else None,
+        get_voice=tts_backend.selected_voice if hasattr(tts_backend, "voices") else None,
+        on_select_voice=tts_backend.select_voice if hasattr(tts_backend, "voices") else None,
         on_toggle_recording=None,
         on_toggle_keep_model=lambda: _toggle_keep_model(transcriber, tray),
         get_model_status=transcriber.get_model_status,
@@ -233,12 +358,16 @@ def main() -> None:
         on_transcribe_file=lambda: show_file_dialog(
             on_paths=lambda paths: (clipboard.write_text(paths), threading.Thread(target=file_uc.execute, daemon=True).start()),
         ),
+        on_transcribe_clipboard=lambda: threading.Thread(target=transcribe_uc.execute, daemon=True).start(),
         on_set_gpu_profile=transcriber.set_gpu_profile,
         get_gpu_profile=lambda: transcriber.gpu_profile,
-        on_show_history=lambda: history_window.show(),  # pylint: disable=unnecessary-lambda
-        on_file_concatenator=lambda: threading.Thread(target=show_concatenator_dialog, daemon=True).start(),
+        on_show_history=history_window.show,
+        on_file_concatenator=lambda: threading.Thread(target=concat_uc.execute, daemon=True).start(),
+        on_concat_folder=lambda: threading.Thread(
+            target=show_concatenator_dialog, kwargs={"initial_folder": _clip_folder(clipboard)}, daemon=True,
+        ).start(),
         on_tts=lambda: threading.Thread(target=tts_uc.toggle, daemon=True).start(),
-        on_tts_summarize=lambda: threading.Thread(target=tts_summarize_uc.toggle, daemon=True).start(),
+        on_audio_file=lambda: threading.Thread(target=audio_file_uc.execute, daemon=True).start(),
         on_summarize=lambda: threading.Thread(target=summarize_uc.execute, daemon=True).start(),
     )
 
@@ -256,39 +385,43 @@ def main() -> None:
         clipboard=clipboard, processor=file_processor,
         transcriber=transcriber, cache=cache, notifier=tray,
     )
+    scraper = ArticleScraper(enabled=env_get("SCRAPER_ENABLED", "true").lower() == "true")
+    scrape_uc = ScrapeArticleUseCase(
+        clipboard=clipboard, scraper=scraper, cache=cache, notifier=tray,
+    )
+    transcribe_uc = TranscribeClipboardUseCase(
+        clipboard=clipboard, downloader=yt_downloader,
+        transcribe_url=record_yt_uc.execute, transcribe_paths=file_uc.execute,
+        scrape_url=lambda: threading.Thread(target=scrape_uc.execute, daemon=True).start(),
+    )
     tts_uc = ProcessTTSUseCase(
         clipboard=clipboard, tts=tts_engine, notifier=tray,
         summarizer=summarizer, tts_system_prompt=tts_summarize_prompt,
         pre_summarize=pre_summarize, audio_cache=tts_audio_cache,
     )
-    tts_summarize_uc = ProcessTTSUseCase(
-        clipboard=clipboard, tts=tts_engine, notifier=tray,
-        summarizer=summarizer, tts_system_prompt=tts_summarize_prompt,
-        pre_summarize=True, audio_cache=tts_audio_cache,
-    )
     summarize_uc = SummarizeClipboardUseCase(
         clipboard=clipboard, summarizer=summarizer, notifier=tray,
+    )
+    audio_file_uc = GenerateAudioFileUseCase(
+        clipboard=clipboard, tts=tts_engine, notifier=tray, audio_cache=tts_audio_cache,
     )
     concat_uc = ConcatenateFilesUseCase(
         clipboard=clipboard,
         concat_session=concat_session,
-        open_dialog=lambda folder: show_concatenator_dialog(initial_folder=folder),
-    )
-
-    history_window = HistoryWindow(
-        get_history=lambda: _cache_to_history(cache),
-        copy_from_history=lambda key: _copy_from_cache(key, cache, clipboard),
-        delete_from_history=cache.delete,
+        open_dialog=show_concatenator_dialog,
     )
 
     hotkeys = HotkeyManager()
-    hotkeys.bind(KEYS['voice'], voice_uc.toggle)
-    hotkeys.bind(KEYS['youtube'], record_yt_uc.execute)
-    hotkeys.bind(KEYS['file'], file_uc.execute)
-    hotkeys.bind(KEYS['concat'], concat_uc.execute)
-    hotkeys.bind(KEYS['tts'], tts_uc.toggle)
-    hotkeys.bind(KEYS['tts_summarize'], tts_summarize_uc.toggle)
-    hotkeys.bind(KEYS['summarize'], summarize_uc.execute)
+    for action, callback in (
+        ('voice', voice_uc.toggle),
+        ('transcribe', transcribe_uc.execute),
+        ('concat', concat_uc.execute),
+        ('tts', tts_uc.toggle),
+        ('summarize', summarize_uc.execute),
+        ('audio_file', audio_file_uc.execute),
+    ):
+        for modifiers, letter in bindings(action):
+            hotkeys.bind(letter, callback, modifiers)
 
     log.startup_banner()
 
@@ -309,6 +442,11 @@ def main() -> None:
     except KeyboardInterrupt:
         log.info("Ctrl+C received - shutting down...")
         on_quit()
+
+
+def _clip_folder(clipboard: OsClipboard) -> Optional[str]:
+    text = clipboard.read_text().strip().strip('"')
+    return text if text and Path(text).is_dir() else None
 
 
 def _toggle_keep_model(transcriber: FasterWhisperTranscriber, tray: TrayIcon) -> None:

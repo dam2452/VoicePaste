@@ -1,39 +1,50 @@
-from pathlib import Path
-import tempfile
+import struct
 
-from src.clipboard_manager import ClipboardManager
-
-
-def test_copy_to_clipboard():
-    test_text = "Test transcription"
-    result = ClipboardManager.copy_to_clipboard(test_text)
-    assert result is True
-
-    retrieved_text = ClipboardManager.get_from_clipboard()
-    assert retrieved_text == test_text
+from src.infrastructure.system.os_clipboard import (
+    OsClipboard,
+    _drop_files_bytes,
+)
 
 
-def test_get_from_clipboard():
-    test_text = "Another test"
-    ClipboardManager.copy_to_clipboard(test_text)
-    result = ClipboardManager.get_from_clipboard()
-    assert result == test_text
+def test_drop_files_bytes_lays_out_wide_file_list():
+    data = _drop_files_bytes(["C:\\a.wav", "D:\\b c.wav"])
+
+    offset, x, y, f_nc, f_wide = struct.unpack_from("IiiII", data)
+    assert (offset, x, y, f_nc, f_wide) == (20, 0, 0, 0, 1)
+    assert data[offset:].decode("utf-16-le") == "C:\\a.wav\0D:\\b c.wav\0\0"
 
 
-def test_get_file_path_from_clipboard_with_text_path():
-    temp_file = Path(tempfile.gettempdir()) / "test_aitoys_clip.txt"
+def test_write_and_read_text():
+    OsClipboard.write_text("Test transcription")
+
+    assert OsClipboard.read_text() == "Test transcription"
+
+
+def test_file_paths_from_text_path(tmp_path):
+    temp_file = tmp_path / "file.txt"
     temp_file.write_text("test")
 
-    try:
-        ClipboardManager.copy_to_clipboard(str(temp_file))
-        file_path = ClipboardManager.get_file_path_from_clipboard()
-        assert file_path == str(temp_file)
-    finally:
-        if temp_file.exists():
-            temp_file.unlink()
+    OsClipboard.write_text(str(temp_file))
+
+    assert OsClipboard.read_file_paths() == [str(temp_file)]
 
 
-def test_get_file_path_from_clipboard_with_invalid_path():
-    ClipboardManager.copy_to_clipboard("not_a_real_file_path.xyz")
-    file_path = ClipboardManager.get_file_path_from_clipboard()
-    assert file_path is None
+def test_file_paths_from_invalid_text():
+    OsClipboard.write_text("not_a_real_file_path.xyz")
+
+    assert OsClipboard.read_file_paths() == []
+
+
+def test_write_and_read_file_paths(tmp_path):
+    first = tmp_path / "first.wav"
+    second = tmp_path / "second.wav"
+    first.write_bytes(b"RIFF")
+    second.write_bytes(b"RIFF")
+
+    assert OsClipboard.write_file_paths([str(first), str(second)]) is True
+
+    assert sorted(OsClipboard.read_file_paths()) == [str(first), str(second)]
+
+
+def test_write_file_paths_with_empty_list_declines():
+    assert OsClipboard.write_file_paths([]) is False

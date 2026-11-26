@@ -5,17 +5,17 @@
 
 Voice-to-text application with real-time transcription, TTS playback, and automatic clipboard integration.
 
-**Press Ctrl+Win+V, speak, press Ctrl+Win+V again - your text is ready to paste.**
+**Press Ctrl+Win+Alt+V, speak, press Ctrl+Win+Alt+V again - your text is ready to paste.**
 
 ## ✨ Features
 
-- **Voice recording** - Simple Ctrl+Win+V hotkey to start/stop recording
-- **YouTube transcription** - Press Ctrl+Win+Y to transcribe YouTube videos from clipboard
-- **Local file transcription** - Press Ctrl+Win+F to transcribe audio/video files from clipboard
-- **Read aloud (TTS)** - Press Ctrl+Win+L to listen to clipboard content, press again to stop
-- **Summarize** - Press Ctrl+Win+S to summarize clipboard content via LLM
+- **Voice recording** - Simple Ctrl+Win+Alt+V hotkey to start/stop recording
+- **Transcribe** - Press Ctrl+Win+Alt+F to transcribe whatever is in the clipboard: a link (YouTube and any site supported by yt-dlp) or an audio/video file. If the link is not a media file (an article, a news page), the page is read with a stealth browser and the article text is extracted
+- **Read aloud (TTS)** - Press Ctrl+Win+Alt+L to listen to clipboard content, press again to stop
+- **Audio file from text** - Press Ctrl+Win+Alt+A to turn clipboard text into an audio file ready to paste into a chat
+- **Summarize** - Press Ctrl+Win+Alt+S to summarize clipboard content via LLM
 - **Batch processing** - Select and transcribe multiple files at once, each cached separately
-- **File Concatenator** - Press Ctrl+Win+K to concatenate source files for LLM context
+- **File Concatenator** - Press Ctrl+Win+Alt+K to concatenate source files for LLM context
 - **Real-time transcription** - Using OpenAI Whisper Turbo model
 - **GPU acceleration** - CUDA support for fast transcription (CPU fallback available)
 - **Automatic clipboard** - Transcribed text instantly available for pasting
@@ -51,12 +51,24 @@ python -m venv .venv
 # 4. Zaleznosci (faster-whisper + biblioteki CUDA z pip, bez PyTorch)
 pip install -r requirements.txt
 
-# 5. Konfiguracja
+# 5. Czytanie na głos i pliki audio (Ctrl+Win+Alt+L, Ctrl+Win+Alt+A) - lokalny model TTS
+pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu130
+pip install -r requirements-tts.txt
+
+# 6. Konfiguracja
 copy .env.example .env
 
-# 6. Uruchom
+# 7. Uruchom
 python main.py
 ```
+
+Nic wiecej nie trzeba konfigurowac. Modele (Whisper, OmniVoice, Gemma 4 12B do streszczen) pobieraja sie
+same przy pierwszym uzyciu. Zeby trzymac je na innym dysku niz systemowy, ustaw zmienna srodowiskowa
+`HF_HOME` (np. `F:\Modele_AI\HuggingFace`) przed pierwszym uruchomieniem. Streszczenia uzywaja gotowego
+llama.cpp, ktory aplikacja sama pobiera do `AIToys\llama.cpp` obok `HF_HOME`.
+
+Krok 5 jest potrzebny tylko do Ctrl+Win+Alt+L i Ctrl+Win+Alt+A. Bez niego reszta dziala, a te dwa skroty
+pokazuja instrukcje instalacji.
 
 **Weryfikacja GPU po instalacji:**
 
@@ -70,9 +82,8 @@ python -c "import ctranslate2; print(ctranslate2.get_cuda_device_count())"
 - `Library cublas64_12.dll is not found` — nie zainstalowałeś `nvidia-cublas-cu12` /
   `nvidia-cudnn-cu12` z requirements.txt, albo uruchamiasz moduły transkrypcji z
   pominięciem `main.py` (bootstrap DLL jest w `main.py::_setup_cuda_dlls`).
-- YouTube: `Sign in to confirm you're not a bot` — narzędzie pobiera cookies z
-  Firefoksa (`YtDlpDownloader(cookies_from_browser="firefox")`). Musisz mieć
-  Firefoksa z otwartą sesją YouTube, albo zmień przeglądarkę w kodzie.
+- YouTube: `Sign in to confirm you're not a bot` — ustaw `YT_COOKIES_BROWSER` w `.env` (np. `firefox`);
+  narzędzie pobierze wtedy cookies z tej przeglądarki, więc musi w niej być zalogowana sesja YouTube.
 - YouTube: puste formaty / `n challenge solving failed` — yt-dlp wymaga runtime JS
   (Node.js ≥ 22 w PATH). `main.py` ustawia to automatycznie przez
   `js_runtimes={'node': {}}`; przy ręcznym użyciu yt-dlp dodaj `--js-runtimes node`.
@@ -83,8 +94,8 @@ python -c "import ctranslate2; print(ctranslate2.get_cuda_device_count())"
 ### 🐧 Linux
 
 ```bash
-# Check Python version (must be 3.12)
-python3.12 --version
+# Check Python version (must be 3.13)
+python3.13 --version
 
 # Install system dependencies
 sudo apt update && sudo apt install ffmpeg portaudio19-dev python3-tk
@@ -92,7 +103,7 @@ sudo apt update && sudo apt install ffmpeg portaudio19-dev python3-tk
 # Setup project
 git clone https://github.com/dam2452/VoicePaste.git
 cd VoicePaste
-python3.12 -m venv .venv
+python3.13 -m venv .venv
 source .venv/bin/activate
 
 # Install dependencies
@@ -105,8 +116,8 @@ python main.py
 ### 🍎 macOS
 
 ```bash
-# Check Python version (must be 3.12)
-python3.12 --version
+# Check Python version (must be 3.13)
+python3.13 --version
 
 # Install system dependencies
 brew install ffmpeg portaudio
@@ -114,7 +125,7 @@ brew install ffmpeg portaudio
 # Setup project
 git clone https://github.com/dam2452/VoicePaste.git
 cd VoicePaste
-python3.12 -m venv .venv
+python3.13 -m venv .venv
 source .venv/bin/activate
 
 # Install dependencies
@@ -127,13 +138,14 @@ python main.py
 ---
 
 **Usage:**
-- Press `Ctrl+Win+V` → speak → press `Ctrl+Win+V` → text in clipboard ✅
-- Copy YouTube URL → press `Ctrl+Win+Y` → video transcribed → text in clipboard ✅
-- Copy file or file path → press `Ctrl+Win+F` → file transcribed → text in clipboard ✅
-- Copy folder path → `Ctrl+Win+K` → copy file path → `Ctrl+Win+K` → files concatenated → text in clipboard
-- Copy any text → press `Ctrl+Win+S` → summary in clipboard
-- Copy any text → press `Ctrl+Win+L` → listen to it, press `Ctrl+Win+L` again to stop
-- Copy any text → press `Ctrl+Win+R` → summarized and read aloud, press again to stop
+- Press `Ctrl+Win+Alt+V` → speak → press `Ctrl+Win+Alt+V` → text in clipboard ✅
+- Copy a link (YouTube, any site supported by yt-dlp) → press `Ctrl+Win+Alt+F` → media transcribed → text in clipboard ✅
+- Copy a file or file path → press `Ctrl+Win+Alt+F` → file transcribed → text in clipboard ✅
+- Copy file(s) → `Ctrl+Win+Alt+K` → exactly those files are concatenated → text in clipboard
+- Copy folder path → `Ctrl+Win+Alt+K` opens the folder dialog
+- Copy any text → press `Ctrl+Win+Alt+S` → summary in clipboard
+- Copy any text → press `Ctrl+Win+Alt+L` → listen to it, press `Ctrl+Win+Alt+L` again to stop
+- Copy any text → press `Ctrl+Win+Alt+A` → audio file in clipboard → paste it into any chat with `Ctrl+V`
 
 ## 🎯 Usage
 
@@ -152,6 +164,12 @@ Use specific device:
 ```bash
 python main.py --device 6
 ```
+
+### 🖱️ AIToys panel
+Left-click the tray icon (or click "AIToys - open panel" in the tray menu).
+- **Models** - Load / Unload for Whisper, the local LLM, OmniVoice and the LM Studio model. The same is in tray menu → Models.
+- **Audio** - Microphone and Speakers. Both default to NVIDIA Broadcast when it is installed; the choice is remembered
+  in `%LOCALAPPDATA%\AIToys\audio_devices.json`.
 
 ### 🚀 Keep model in memory
 ```bash
@@ -181,6 +199,19 @@ python main.py --gpu-profile high_end
 
 You can also change GPU profile from system tray menu.
 
+### ⌨️ Skróty
+
+Domyślny prefiks to `Ctrl+Win+Alt+` - Windows zajmuje kombinacje `Ctrl+Win+<litera>` (np. `Ctrl+Win+L`
+włącza napisy na żywo). Zmień prefiks lub pojedynczy skrót w `.env`:
+
+```
+HOTKEY_PREFIX=Ctrl+Win+Shift+
+HOTKEY_VOICE=Ctrl+Alt+V
+```
+
+Zmienną `HOTKEY_<AKCJA>` można nadpisać każdą akcję: `VOICE`, `YOUTUBE`, `FILE`, `CONCAT`, `TTS`,
+`TTS_SUMMARIZE`, `SUMMARIZE`, `AUDIO_FILE`, `TRANSCRIBE`.
+
 ### 🚪 Exit
 - Press `Ctrl+C` in terminal
 - Right-click tray icon → Exit
@@ -190,17 +221,19 @@ You can also change GPU profile from system tray menu.
 ### 🎤 Voice Recording
 
 1. 🚀 Start application - tray icon appears in system tray
-2. ⌨️ Press `Ctrl+Win+V` - recording starts (icon turns red)
+2. ⌨️ Press `Ctrl+Win+Alt+V` - recording starts (icon turns red)
 3. 🎤 Speak into microphone
-4. ⌨️ Press `Ctrl+Win+V` again - recording stops
+4. ⌨️ Press `Ctrl+Win+Alt+V` again - recording stops
 5. ⏳ Wait for transcription (icon turns orange)
 6. 📋 Text automatically copied to clipboard
 7. ✨ Paste anywhere with `Ctrl+V`
 
-### 📺 YouTube Transcription
+### 📺 Link Transcription
 
-1. 📋 Copy YouTube video URL to clipboard
-2. ⌨️ Press `Ctrl+Win+Y` - downloading starts (icon turns purple)
+Works with YouTube and with any other site supported by yt-dlp. The hotkey is the same as for local files: the app picks the path from the clipboard content.
+
+1. 📋 Copy the media URL to clipboard
+2. ⌨️ Press `Ctrl+Win+Alt+F` - downloading starts (icon turns purple)
 3. ⏳ Wait for download and transcription (icon shows download arrow)
 4. 📝 Transcription automatically copied to clipboard
 5. ✨ Paste anywhere with `Ctrl+V`
@@ -210,7 +243,7 @@ You can also change GPU profile from system tray menu.
 
 **Single file:**
 1. 📋 Copy file from File Explorer (Ctrl+C on file) OR copy file path as text
-2. ⌨️ Press `Ctrl+Win+F` - processing starts (icon turns orange)
+2. ⌨️ Press `Ctrl+Win+Alt+F` - processing starts (icon turns orange)
 3. ⏳ Wait for audio extraction and transcription
 4. 📝 Transcription automatically copied to clipboard
 5. ✨ Paste anywhere with `Ctrl+V`
@@ -218,7 +251,7 @@ You can also change GPU profile from system tray menu.
 
 **Multiple files:**
 1. 📋 Select and copy multiple files from File Explorer (Ctrl+C on multiple files)
-2. ⌨️ Press `Ctrl+Win+F` - processing starts for all files
+2. ⌨️ Press `Ctrl+Win+Alt+F` - processing starts for all files
 3. ⏳ Each file processed and transcribed separately
 4. 📝 All transcriptions concatenated with filename headers
 5. ✨ Paste anywhere with `Ctrl+V`
@@ -228,22 +261,29 @@ You can also change GPU profile from system tray menu.
 - Audio: `.mp3`, `.wav`, `.m4a`, `.flac`, `.ogg`, `.aac`, `.wma`
 - Video: `.mp4`, `.avi`, `.mkv`, `.mov`, `.wmv`, `.flv`, `.webm`, `.m4v`
 
+### 📰 Article reading (web pages)
+
+If the clipboard link is not media, the app opens the page in an invisible stealth browser
+([scrapling](https://github.com/D4Vinci/Scrapling) with a patched Firefox - real fingerprint, no User-Agent spoofing,
+JavaScript rendered, ad/tracker domains blocked) and extracts the article text with [trafilatura](https://github.com/adbar/trafilatura).
+The text goes to the clipboard and to history (source: File).
+
+1. Copy an article link → `Ctrl+Win+Alt+F` → article text in clipboard
+2. The stealth browser (~120 MB) downloads automatically on the first use
+3. Disable with `SCRAPER_ENABLED=false` in `.env`
+
 ### 📄 File Concatenator (for LLM context)
 
-Concatenate source code files from a folder into a single text for LLM context.
+Concatenate source code files into a single text for LLM context.
 
-**Hotkey method (Ctrl+Win+K):**
-1. 📋 Copy folder path to clipboard (e.g. `C:\project\src`)
-2. ⌨️ Press `Ctrl+Win+K` - folder is set
-3. 📋 Copy any file path to clipboard (e.g. `C:\anywhere\main.py`)
-4. ⌨️ Press `Ctrl+Win+K` - extension `.py` is added
-5. 📋 (Optional) Copy more files with different extensions → `Ctrl+Win+K` for each
-6. ⏳ Wait 2 seconds - all files with selected extensions are concatenated
-7. 📋 Result automatically copied to clipboard
+**Hotkey method (Ctrl+Win+Alt+K):**
+- 📋 Copy one or more files (Ctrl+C in Explorer or their paths as text) → ⌨️ `Ctrl+Win+Alt+K` → exactly those files are concatenated in that order
+- 📋 Copy a folder path → ⌨️ `Ctrl+Win+Alt+K` opens the dialog with that folder
+- 📋 Result automatically copied to clipboard
 
 **GUI method:**
-- Right-click tray icon → "File Concatenator... (Ctrl+Win+K)"
-- Select folder, enter extensions, click Run
+- Right-click tray icon → Text → "Concatenate a folder..."
+- Pick file types (`.py` is preselected) and click "Copy to clipboard"
 
 **CLI method:**
 ```bash
@@ -272,36 +312,65 @@ python src/infrastructure/ui/file_concatenator.py --gui
 Listen to clipboard content through text-to-speech.
 
 1. Copy any text to clipboard
-2. Press `Ctrl+Win+L` - TTS starts (icon turns orange)
-3. Press `Ctrl+Win+L` again to stop playback
+2. Press `Ctrl+Win+Alt+L` - TTS starts (icon turns orange)
+3. Press `Ctrl+Win+Alt+L` again to stop playback
+
+**Audio file instead of playback (`Ctrl+Win+Alt+A`):**
+
+1. Copy any text to clipboard
+2. Press `Ctrl+Win+Alt+A` - audio is generated (not played) and the clipboard now holds the file
+3. Paste it into Discord, Telegram, Teams etc. with `Ctrl+V`
+
+The file is named after the first words of the text (`To-jest-test_20261126-140312.wav`) and saved in `%TEMP%\aitoys_audio`.
 
 **Configuration** (`.env` file, see the table below):
 ```
-TTS_BACKEND=omnivoice
-TTS_API_URL=http://localhost:5959
-TTS_VOICE=a969b458
+TTS_BACKEND=omnivoice_local
 ```
 
-Backends: `omnivoice` (default), `openai` (any OpenAI-compatible TTS API), `edge_tts` (free, no API key), `gemini`.
+**Voices (omnivoice_local):**
 
-**Pre-summarize for TTS:** Set `TTS_PRE_SUMMARIZE=true` in `.env` to have the LLM summarize text before speaking - shorter, cleaner output for listening. `Ctrl+Win+R` always does this, regardless of the setting.
+The app ships with a cloned-voice library. Left-click the tray icon → Voice section:
+- **Read aloud with** - pick a voice (`Auto` = the model picks one) or switch it in tray menu → Speech → Voice
+- **Add voice...** - clone a new voice from a 5-15 s sample (choose a file or record 8 s from the microphone);
+  the reference text is transcribed automatically
+- **Delete selected** - remove a voice from the library
+
+Voices are stored in `%LOCALAPPDATA%\AIToys\voices` and survive restarts. The default selection is `arystoteles`
+(a low male Polish lector voice). `Auto` and every voice work for both `Ctrl+Win+Alt+L` and `Ctrl+Win+Alt+A`.
+
+Backends:
+- `omnivoice_local` (default) - model runs in this app's process on your GPU, lazy-loaded on first use, unloaded from VRAM after 30 min idle. Requires the optional install above. Models download to `$HF_HOME` (default `~/.cache/huggingface`).
+- `omnivoice` - separate OmniVoice API server (e.g. `http://localhost:5959`)
+- `openai` - any OpenAI-compatible TTS API
+- `edge_tts` - free, no API key, no GPU
+- `gemini` - Google Gemini TTS
+
+**Pre-summarize for TTS:** Set `TTS_PRE_SUMMARIZE=true` in `.env` to have the LLM summarize text before speaking - shorter, cleaner output for listening.
 
 ### Summarize
 
 Summarize clipboard content via LLM and put result back in clipboard.
 
+By default no server is needed. `SUMM_BACKEND=local` runs Gemma 4 12B (`unsloth/gemma-4-12b-it-GGUF`,
+UD-Q4_K_XL, 6.9 GB) through llama.cpp. On the first use the app downloads the model to `$HF_HOME` and
+the official llama.cpp build to `AIToys/llama.cpp` next to it, then loads the model on every first use
+and removes it from VRAM after 30 min idle. Windows with NVIDIA is the tested configuration; Linux
+(CUDA, Vulkan) and other GPUs fall back to CPU automatically when the GPU build does not start.
+
 1. Copy any text to clipboard
-2. Press `Ctrl+Win+S` - summarization starts (icon turns blue)
+2. Press `Ctrl+Win+Alt+S` - summarization starts (icon turns blue), the first call also downloads and loads the model
 3. Summary is copied to clipboard - paste with `Ctrl+V`
 
-**Configuration** (`.env` file, see the table below):
+Own server instead (LM Studio, Ollama, vLLM, cloud APIs - anything OpenAI-compatible):
 ```
 SUMM_BACKEND=openai
 SUMM_API_URL=http://localhost:1234/v1
-SUMM_MODEL=google/gemma-4-26b-a4b
+SUMM_MODEL=google/gemma-4-26b-a4b-qat
 ```
-
-Works with any OpenAI-compatible API: LM Studio, Ollama, vLLM, cloud APIs. Transcription (`Ctrl+Win+V`, `Ctrl+Win+Y`, `Ctrl+Win+F`) needs neither TTS nor summarization to be running.
+`SUMM_MODEL` must be the exact identifier LM Studio shows (`lms ls`). With LM Studio the app starts its server and
+loads the model itself when needed. If the API still fails, the local Gemma from above answers instead and the console
+shows one warning line.
 
 **Custom prompts:** Edit `prompts/summarize.txt` for the main summarization prompt. Edit `prompts/summarize_tts.txt` for additional TTS-specific instructions (appended to main prompt when TTS pre-summarize is enabled).
 
@@ -311,20 +380,27 @@ Copy `.env.example` to `.env` and customize:
 
 | Variable | Default | Description |
 |---|---|---|
-| `TTS_BACKEND` | `omnivoice` | TTS backend: `omnivoice`, `openai`, `edge_tts`, `gemini` |
+| `TTS_BACKEND` | `omnivoice_local` | TTS backend: `omnivoice_local`, `omnivoice`, `openai`, `edge_tts`, `gemini` |
+| `OMNIVOICE_MODEL_ID` | `k2-fsa/OmniVoice` | HF model id for `omnivoice_local` (downloaded to `$HF_HOME`) |
+| `TTS_UNLOAD_AFTER_SECONDS` | `1800` | `omnivoice_local`: unload model from VRAM after this idle time |
 | `TTS_API_URL` | `http://localhost:5959` | TTS API endpoint (`openai`: `http://localhost:5959/v1`) |
 | `TTS_API_KEY` | (empty) | API key for the `openai` backend |
 | `TTS_MODEL` | `omnivoice` | TTS model name (`gemini`: `gemini-2.5-flash-preview-tts`) |
 | `TTS_VOICE` | `a969b458` | Voice (`openai`: `auto`, `edge_tts`: `en-US-AriaNeural`) |
 | `TTS_GEMINI_VOICE` | `Kore` | Voice for the `gemini` backend |
 | `GEMINI_API_KEY` | (empty) | Required by `gemini` TTS and `gemini` summarization |
-| `TTS_NUM_STEP` | `32` | OmniVoice diffusion steps: 16 fast, 32 quality |
-| `TTS_SPEED` | (none) | Speech rate multiplier, e.g. `1.2` (OmniVoice only) |
+| `TTS_NUM_STEP` | `32` | OmniVoice diffusion steps: 16 fast, 32 quality (`omnivoice_local` and `omnivoice`) |
+| `TTS_SPEED` | (none) | Speech rate multiplier, e.g. `1.2` (`omnivoice_local` and `omnivoice`) |
 | `TTS_PRE_SUMMARIZE` | `false` | Summarize before speaking |
-| `SUMM_BACKEND` | `openai` | Summarization backend: `openai`, `gemini` |
-| `SUMM_API_URL` | `http://localhost:1234/v1` | Summarization API endpoint |
+| `SUMM_BACKEND` | `local` | Summarization backend: `local`, `openai`, `gemini` |
+| `SUMM_LOCAL_MODEL_REPO` | `unsloth/gemma-4-12b-it-GGUF` | `local`: HF repository of the GGUF model (downloaded to `$HF_HOME`) |
+| `SUMM_LOCAL_MODEL_FILE` | `gemma-4-12b-it-UD-Q4_K_XL.gguf` | `local`: GGUF file name in that repository |
+| `SUMM_LOCAL_CONTEXT` | `32768` | `local`: context window in tokens |
+| `SUMM_LOCAL_UNLOAD_AFTER_SECONDS` | `1800` | `local`: unload model from VRAM after this idle time |
+| `SUMM_LOCAL_DEVICE` | `auto` | `local`: `auto` (NVIDIA GPU, else Vulkan, else CPU), `cpu`, `vulkan` |
+| `SUMM_API_URL` | `http://localhost:1234/v1` | Summarization API endpoint (`openai`) |
 | `SUMM_API_KEY` | (empty) | API key (if required) |
-| `SUMM_MODEL` | `google/gemma-4-26b-a4b` | Summarization model (`gemini`: `gemini-3-flash-preview`) |
+| `SUMM_MODEL` | (empty) | Summarization model (`openai`: e.g. `google/gemma-4-26b-a4b`, `gemini`: `gemini-3-flash-preview`) |
 | `YT_COOKIES_BROWSER` | `firefox` | Browser to read YouTube cookies from |
 
 ## 🎛️ Advanced Features
@@ -372,6 +448,12 @@ Automatically adapts to your microphone:
 
 ### ⚠️ cuDNN / CUDA errors
 Application automatically falls back to CPU if CUDA fails. Slower but works.
+
+### 📺 YouTube: `The page needs to be reloaded`
+YouTube changes its site often; update the downloader:
+```bash
+.venv\Scripts\python.exe -m pip install --upgrade yt-dlp
+```
 
 ### 🎤 Microphone issues
 ```bash

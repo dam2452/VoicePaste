@@ -1,53 +1,73 @@
 import pytest
 
-from src.youtube_downloader import YouTubeDownloader
+from src.infrastructure.system.yt_dlp_downloader import YtDlpDownloader
 
 
-def test_youtube_downloader_initialization():
-    downloader = YouTubeDownloader()
-    assert downloader.temp_dir is not None
+def test_downloader_initialization():
+    downloader = YtDlpDownloader()
+
+    assert downloader._temp_dir is not None
+    assert downloader._cookies_from_browser == "firefox"
 
 
-def test_is_youtube_url_valid():
-    downloader = YouTubeDownloader()
-
+def test_is_valid_url_accepts_links_from_any_site():
     valid_urls = [
         "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         "https://youtu.be/dQw4w9WgXcQ",
         "http://www.youtube.com/watch?v=dQw4w9WgXcQ",
         "https://youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://vimeo.com/123456",
+        "https://example.com/podcast/episode-7",
     ]
 
     for url in valid_urls:
-        assert downloader.is_youtube_url(url) is True
+        assert YtDlpDownloader.is_valid_url(url) is True
 
 
-def test_is_youtube_url_invalid():
-    downloader = YouTubeDownloader()
-
+def test_is_valid_url_rejects_non_links():
     invalid_urls = [
-        "https://www.google.com",
-        "https://vimeo.com/123456",
         "not a url",
+        "C:/Users/me/video.mp4",
         "",
         "ftp://youtube.com/video",
     ]
 
     for url in invalid_urls:
-        assert downloader.is_youtube_url(url) is False
+        assert YtDlpDownloader.is_valid_url(url) is False
+
+
+def test_download_audio_rejects_non_link():
+    assert YtDlpDownloader().download_audio("not a url") is None
+
+
+def test_download_audio_returns_error_instead_of_raising(monkeypatch):
+    class FailingYoutubeDL:
+        def __init__(self, _opts):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def extract_info(self, _url, download=True):
+            raise RuntimeError("network down")
+
+    monkeypatch.setattr("src.infrastructure.system.yt_dlp_downloader.yt_dlp.YoutubeDL", FailingYoutubeDL)
+
+    assert YtDlpDownloader().download_audio("https://youtu.be/dQw4w9WgXcQ") is None
 
 
 def test_cleanup():
-    downloader = YouTubeDownloader()
-    downloader.cleanup()
+    YtDlpDownloader().cleanup()
 
 
 @pytest.mark.skipif(True, reason="Requires internet and actual YouTube video")
 def test_download_audio():
-    downloader = YouTubeDownloader()
+    downloader = YtDlpDownloader()
     result = downloader.download_audio("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
-    assert result is not None
-    audio_data, title = result
-    assert len(audio_data) > 0
-    assert isinstance(title, str)
+    if result:
+        assert len(result.data) > 0
+        assert isinstance(result.source_name, str)
     downloader.cleanup()

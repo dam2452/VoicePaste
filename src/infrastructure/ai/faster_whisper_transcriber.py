@@ -5,11 +5,11 @@ from typing import Optional
 
 from faster_whisper import WhisperModel
 
-from src.core.dtos import AudioData
 from src import log
+from src.core.dtos import AudioData
 
 
-class FasterWhisperTranscriber:
+class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
     def __init__(
         self,
         model_size: str = "turbo",

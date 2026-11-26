@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import threading
+from typing import Optional
+
 import customtkinter as ctk
 
 ctk.set_appearance_mode("dark")
@@ -30,3 +33,28 @@ def setup_window(
     x = (win.winfo_screenwidth() - width) // 2
     y = (win.winfo_screenheight() - height) // 2
     win.geometry(f"{width}x{height}+{x}+{y}")
+
+class SingleWindow:
+    def __init__(self) -> None:
+        self._window: Optional[ctk.CTk] = None
+        self._is_open = False
+
+    def show(self) -> None:
+        if self._is_open:
+            try:
+                if self._window:
+                    self._window.lift()
+                    self._window.focus_force()
+            except Exception:  # pylint: disable=broad-exception-caught
+                self._is_open = False
+            return
+        threading.Thread(target=self._create_window, daemon=True).start()
+
+    def _on_close(self) -> None:
+        self._is_open = False
+        if self._window:
+            self._window.destroy()
+        self._window = None
+
+    def _create_window(self) -> None:
+        raise NotImplementedError

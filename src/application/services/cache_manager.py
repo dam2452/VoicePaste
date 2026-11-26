@@ -1,11 +1,15 @@
 import json
+from pathlib import Path
 import threading
 import time
-from pathlib import Path
-from typing import Dict, Optional
+from typing import (
+    Dict,
+    Optional,
+)
 
-from src.core.dtos import CacheEntry
 from src import log
+from src.application.services import ttl_timer
+from src.core.dtos import CacheEntry
 
 
 class TranscriptionCacheManager:
@@ -51,17 +55,12 @@ class TranscriptionCacheManager:
             return dict(self._cache)
 
     def shutdown(self) -> None:
-        if self._cleanup_timer:
-            self._cleanup_timer.cancel()
+        ttl_timer.cancel(self._cleanup_timer)
         with self._lock:
             self._save()
 
     def _schedule_cleanup(self) -> None:
-        if self._cleanup_timer:
-            self._cleanup_timer.cancel()
-        self._cleanup_timer = threading.Timer(self._TTL, self._cleanup_expired)
-        self._cleanup_timer.daemon = True
-        self._cleanup_timer.start()
+        self._cleanup_timer = ttl_timer.restart(self._cleanup_timer, self._TTL, self._cleanup_expired)
 
     def _cleanup_expired(self) -> None:
         with self._lock:

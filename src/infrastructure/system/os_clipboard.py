@@ -1,8 +1,15 @@
 from pathlib import Path
+import struct
 import sys
+import time
 from typing import List
 
 import pyperclip
+
+
+def _drop_files_bytes(file_paths: List[str]) -> bytes:
+    payload = ''.join(f'{path}\0' for path in file_paths) + '\0'
+    return struct.pack('IiiII', 20, 0, 0, 0, 1) + payload.encode('utf-16-le')
 
 
 class OsClipboard:
@@ -21,11 +28,38 @@ class OsClipboard:
             pass
 
     @staticmethod
+    def write_file_paths(file_paths: List[str]) -> bool:
+        if not file_paths:
+            return False
+        if sys.platform != 'win32':
+            OsClipboard.write_text('\n'.join(file_paths))
+            return True
+        # pylint: disable=import-outside-toplevel
+        try:
+            import win32clipboard
+            for _ in range(5):
+                try:
+                    win32clipboard.OpenClipboard()
+                except Exception:  # pylint: disable=broad-exception-caught
+                    time.sleep(0.05)
+                    continue
+                try:
+                    win32clipboard.EmptyClipboard()
+                    win32clipboard.SetClipboardData(win32clipboard.CF_HDROP, _drop_files_bytes(file_paths))
+                    return True
+                finally:
+                    win32clipboard.CloseClipboard()
+        except Exception:  # pylint: disable=broad-exception-caught
+            return False
+        # pylint: enable=import-outside-toplevel
+        return False
+
+    @staticmethod
     def read_file_paths() -> List[str]:
         file_paths = []
 
         if sys.platform == 'win32':
-            # pylint: disable=import-outside-toplevel,c-extension-no-member
+            # pylint: disable=import-outside-toplevel
             try:
                 import win32clipboard
                 win32clipboard.OpenClipboard()
@@ -38,11 +72,14 @@ class OsClipboard:
                     win32clipboard.CloseClipboard()
             except Exception:  # pylint: disable=broad-exception-caught
                 pass
-            # pylint: enable=import-outside-toplevel,c-extension-no-member
+            # pylint: enable=import-outside-toplevel
         elif sys.platform == 'darwin':
             # pylint: disable=import-outside-toplevel
             try:
-                from AppKit import NSFilenamesPboardType, NSPasteboard
+                from AppKit import (
+                    NSFilenamesPboardType,
+                    NSPasteboard,
+                )
                 pasteboard = NSPasteboard.generalPasteboard()
                 if NSFilenamesPboardType in pasteboard.types():
                     files = pasteboard.propertyListForType_(NSFilenamesPboardType)

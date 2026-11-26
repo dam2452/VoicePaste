@@ -3,9 +3,15 @@ import time
 
 import numpy as np
 
-from src.core.dtos import CacheEntry
-from src.core.interfaces import IAudioRecorder, ICacheManager, IAppNotifier, IClipboard, ITranscriber
 from src import log
+from src.core.dtos import CacheEntry
+from src.core.interfaces import (
+    IAppNotifier,
+    IAudioRecorder,
+    ICacheManager,
+    IClipboard,
+    ITranscriber,
+)
 
 
 class RecordVoiceUseCase:

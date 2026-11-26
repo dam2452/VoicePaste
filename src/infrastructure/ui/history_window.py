@@ -1,5 +1,4 @@
 from datetime import datetime
-import threading
 import tkinter as tk
 from tkinter import (
     filedialog,
@@ -22,11 +21,12 @@ from src.infrastructure.ui.dialog_utils import (
     FG,
     SUCCESS,
     SURFACE,
+    SingleWindow,
     setup_window,
 )
 
 
-class HistoryWindow:
+class HistoryWindow(SingleWindow):
     def __init__(
         self,
         get_history: Callable[[], List[Dict]],
@@ -35,32 +35,14 @@ class HistoryWindow:
     ):
         self._get_history = get_history
         self._copy_from_history = copy_from_history
+        super().__init__()
         self._delete_from_history = delete_from_history
-        self._window: Optional[ctk.CTk] = None
-        self._is_open = False
 
-    def show(self) -> None:
-        if self._is_open:
-            try:
-                if self._window:
-                    self._window.lift()
-                    self._window.focus_force()
-            except Exception:  # pylint: disable=broad-exception-caught
-                self._is_open = False
-            return
-        threading.Thread(target=self._create_window, daemon=True).start()
-
-    def _on_close(self) -> None:
-        self._is_open = False
-        if self._window:
-            self._window.destroy()
-        self._window = None
-
-    def _create_window(self) -> None:
+    def _create_window(self) -> None:  # pylint: disable=too-many-locals,too-many-statements
         self._is_open = True
         win = ctk.CTk()
         self._window = win
-        setup_window(win, "AIToys - Transcription History", 1100, 680)
+        setup_window(win, "AIToys - History", 1100, 680)
         win.resizable(True, True)
         win.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -75,13 +57,13 @@ class HistoryWindow:
         toolbar.pack(fill="x", pady=(0, 10))
 
         ctk.CTkLabel(
-            toolbar, text="Transcription History",
+            toolbar, text="History",
             font=ctk.CTkFont(size=18, weight="bold"),
             text_color=FG,
         ).pack(side="left")
 
         search_var = tk.StringVar()
-        search_var.trace("w", lambda *_: _apply_filters())
+        search_var.trace_add("write", lambda *_: _apply_filters())
         search_entry = ctk.CTkEntry(
             toolbar, textvariable=search_var, width=260, height=34,
             placeholder_text="Search...", fg_color=SURFACE,
@@ -90,23 +72,28 @@ class HistoryWindow:
         )
         search_entry.pack(side="left", padx=(20, 8))
 
-        filter_var = tk.StringVar(value="all")
+        filter_var = tk.StringVar(value="All sources")
         source_filter = ctk.CTkOptionMenu(
             toolbar, variable=filter_var,
-            values=["all", "voice", "youtube", "file"],
+            values=["All sources", "Voice", "Video", "File"],
             command=lambda _v: _apply_filters(),
             fg_color=SURFACE, button_color=SURFACE,
             button_hover_color="#3a3a5c", text_color=FG,
             dropdown_fg_color=SURFACE, dropdown_text_color=FG,
-            font=ctk.CTkFont(size=12), width=110, height=34,
+            font=ctk.CTkFont(size=12), width=130, height=34,
         )
         source_filter.pack(side="left")
 
         status_label = ctk.CTkLabel(toolbar, text="", font=ctk.CTkFont(size=12), text_color=DIM)
         status_label.pack(side="left", padx=16)
 
+        def _load() -> None:
+            all_items.clear()
+            all_items.extend(self._get_history())
+            _apply_filters()
+
         ctk.CTkButton(
-            toolbar, text="Refresh", command=lambda: _load(),  # pylint: disable=unnecessary-lambda
+            toolbar, text="Refresh", command=_load,
             width=80, height=34, fg_color=SURFACE, text_color=FG,
             hover_color="#3a3a5c", font=ctk.CTkFont(size=12),
         ).pack(side="right")
@@ -116,7 +103,7 @@ class HistoryWindow:
 
         header = ctk.CTkFrame(main, fg_color=BG)
         header.pack(fill="x", padx=4, pady=(0, 4))
-        for text, w in [("Date & Time", 155), ("Source", 80), ("Title", 230), ("Preview", 0)]:
+        for text, w in (("Date & Time", 155), ("Source", 80), ("Title", 230), ("Preview", 0)):
             ctk.CTkLabel(
                 header, text=text, font=ctk.CTkFont(size=11),
                 text_color=DIM, width=w, anchor="w",
@@ -134,17 +121,12 @@ class HistoryWindow:
         btn_bar = ctk.CTkFrame(main, fg_color=BG)
         btn_bar.pack(fill="x", pady=(10, 0))
 
-        def _load() -> None:
-            all_items.clear()
-            all_items.extend(self._get_history())
-            _apply_filters()
-
         def _apply_filters() -> None:
             q = search_var.get().lower()
             src = filter_var.get()
             filtered = [
                 e for e in all_items
-                if (src == "all" or e["source_type"] == src)
+                if src in ("All sources", e["source_type"].capitalize())
                 and (not q or q in e["text"].lower() or q in e["title"].lower())
             ]
             for f in row_frames:
@@ -154,7 +136,7 @@ class HistoryWindow:
             for entry in filtered:
                 key = entry["key"]
                 date_str = datetime.fromtimestamp(entry["timestamp"]).strftime("%Y-%m-%d  %H:%M")
-                src_text = entry["source_type"].capitalize()
+                src_text = {"youtube": "Video"}.get(entry["source_type"], entry["source_type"].capitalize())
                 preview = entry["text"][:140].replace("\n", " ")
                 if len(entry["text"]) > 140:
                     preview += "..."
@@ -165,7 +147,7 @@ class HistoryWindow:
                 row.pack(fill="x", pady=2, padx=2)
                 row_frames.append(row)
 
-                src_colors = {"Voice": "#a6e3a1", "Youtube": "#f38ba8", "File": "#89b4fa"}
+                src_colors = {"Voice": "#a6e3a1", "Video": "#f38ba8", "File": "#89b4fa"}
                 src_color = src_colors.get(src_text, ACCENT)
 
                 ctk.CTkLabel(
@@ -255,7 +237,7 @@ class HistoryWindow:
             font=ctk.CTkFont(size=13),
         ).pack(side="left")
         ctk.CTkLabel(
-            btn_bar, text="Click to select  |  Double-click to copy",
+            btn_bar, text="Double-click an entry to copy it",
             font=ctk.CTkFont(size=11), text_color=DIM,
         ).pack(side="right")
 

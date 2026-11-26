@@ -1,5 +1,8 @@
 import threading
-from typing import Callable
+from typing import (
+    Callable,
+    Sequence,
+)
 
 from PIL import (
     Image,
@@ -7,10 +10,20 @@ from PIL import (
 )
 import pystray
 
+from src.application.services.model_manager import ManagedModel
 from src.hotkeys import label
 
 
-class TrayIcon:
+class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-arguments,too-many-locals
+    ICON_SIZE = 256
+    STATUSES = {
+        "idle": ((31, 41, 51), "spark"),
+        "recording": ((229, 72, 77), "record"),
+        "downloading": ((62, 99, 221), "download"),
+        "processing": ((240, 140, 0), "progress"),
+        "speaking": ((142, 78, 198), "speaker"),
+    }
+
     def __init__(
         self,
         on_quit: Callable,
@@ -19,13 +32,22 @@ class TrayIcon:
         get_model_status: Callable = None,
         on_transcribe_youtube: Callable = None,
         on_transcribe_file: Callable = None,
+        on_transcribe_clipboard: Callable = None,
+        on_concat_folder: Callable = None,
         on_set_gpu_profile: Callable = None,
         get_gpu_profile: Callable = None,
         on_show_history: Callable = None,
         on_file_concatenator: Callable = None,
         on_tts: Callable = None,
-        on_tts_summarize: Callable = None,
+        on_audio_file: Callable = None,
         on_summarize: Callable = None,
+        on_open_app: Callable = None,
+        models: Sequence[ManagedModel] = (),
+        model_state: Callable[[str], str] = None,
+        on_model_action: Callable[[str, str], None] = None,
+        voices: Callable = None,
+        get_voice: Callable = None,
+        on_select_voice: Callable = None,
     ):
         self.on_quit = on_quit
         self.on_toggle_recording = on_toggle_recording
@@ -33,321 +55,223 @@ class TrayIcon:
         self.get_model_status = get_model_status
         self.on_transcribe_youtube = on_transcribe_youtube
         self.on_transcribe_file = on_transcribe_file
+        self.on_transcribe_clipboard = on_transcribe_clipboard
+        self.on_concat_folder = on_concat_folder
         self.on_set_gpu_profile = on_set_gpu_profile
         self.get_gpu_profile = get_gpu_profile
         self.on_show_history = on_show_history
         self.on_file_concatenator = on_file_concatenator
         self.on_tts = on_tts
-        self.on_tts_summarize = on_tts_summarize
+        self.on_audio_file = on_audio_file
         self.on_summarize = on_summarize
+        self.on_open_app = on_open_app
+        self.models = list(models)
+        self.model_state = model_state
+        self.on_model_action = on_model_action
+        self.voices = voices
+        self.get_voice = get_voice
+        self.on_select_voice = on_select_voice
         self.icon = None
         self.status = "idle"
         self.thread = None
         self.keep_model_enabled = False
 
     def create_icon_image(self, status: str = "idle") -> Image.Image:
-        size = 512
-        image = Image.new('RGBA', (size, size), color=(255, 255, 255, 0))
+        color, glyph = self.STATUSES.get(status, self.STATUSES["idle"])
+        size = self.ICON_SIZE
+        image = Image.new("RGBA", (size, size), color=(255, 255, 255, 0))
         draw = ImageDraw.Draw(image)
-
-        if status == "idle":
-            self._draw_microphone(draw, size, (76, 175, 80))
-        elif status == "recording":
-            self._draw_microphone(draw, size, (244, 67, 54))
-            self._draw_sound_waves(draw, size, (244, 67, 54))
-        elif status == "downloading":
-            self._draw_microphone(draw, size, (156, 39, 176))
-            self._draw_download_arrow(draw, size, (156, 39, 176))
-        elif status == "processing":
-            self._draw_microphone(draw, size, (33, 150, 243))
-            self._draw_clipboard(draw, size, (33, 150, 243))
-        elif status == "speaking":
-            self._draw_microphone(draw, size, (255, 152, 0))
-            self._draw_speaker(draw, size, (255, 152, 0))
-
+        draw.rounded_rectangle([0, 0, size - 1, size - 1], radius=size * 23 // 100, fill=color + (255,))
+        getattr(self, f"_draw_{glyph}")(draw, size)
         return image
 
     @staticmethod
-    def _draw_microphone(draw: ImageDraw.ImageDraw, size: int, color: tuple):
-        cx, cy = size // 2, size // 2
-
-        mic_width = int(size * 0.50)
-        mic_height = int(size * 0.58)
-        top_y = cy - mic_height // 2 - int(size * 0.04)
-
-        draw.rounded_rectangle(
-            [cx - mic_width // 2, top_y, cx + mic_width // 2, top_y + mic_height],
-            radius=mic_width // 2,
-            fill=color,
-        )
-
-        body_y = top_y + mic_height
-        arc_width = int(size * 0.08)
-        draw.arc(
-            [
-                cx - int(mic_width * 1.1), body_y - int(size * 0.02),
-                cx + int(mic_width * 1.1), body_y + int(mic_height * 0.35),
-            ],
-            start=0, end=180, fill=color, width=arc_width,
-        )
-
-        stand_bottom = cy + mic_height // 2 + int(size * 0.12)
-        stand_width = int(size * 0.06)
-        draw.line(
-            [cx, body_y + int(mic_height * 0.15), cx, stand_bottom],
-            fill=color, width=stand_width,
-        )
-        draw.line(
-            [
-                cx - int(mic_width * 0.6), stand_bottom,
-                cx + int(mic_width * 0.6), stand_bottom,
-            ],
-            fill=color, width=stand_width,
-        )
-
-    @staticmethod
-    def _draw_sound_waves(draw: ImageDraw.ImageDraw, size: int, color: tuple):
-        cx, cy = size // 2, size // 2
-
-        wave_offset = int(size * 0.38)
-        wave_width = int(size * 0.05)
-
-        wave_sizes = [
-            (int(size * 0.06), int(size * 0.12)),
-            (int(size * 0.08), int(size * 0.18)),
-            (int(size * 0.06), int(size * 0.12)),
-        ]
-
-        for i, (w, h) in enumerate(wave_sizes):
-            x_left = cx - wave_offset - i * int(size * 0.05)
-            x_right = cx + wave_offset + i * int(size * 0.05)
-
-            draw.arc(
-                [x_left - w, cy - h, x_left + w, cy + h],
-                start=270, end=90, fill=color, width=wave_width,
-            )
-            draw.arc(
-                [x_right - w, cy - h, x_right + w, cy + h],
-                start=90, end=270, fill=color, width=wave_width,
-            )
-
-    @staticmethod
-    def _draw_download_arrow(draw: ImageDraw.ImageDraw, size: int, color: tuple):
-        arrow_size = int(size * 0.3)
-        arrow_x = size - arrow_size - int(size * 0.05)
-        arrow_y = size - arrow_size - int(size * 0.05)
-        arrow_width = int(size * 0.06)
-
-        shaft_top = arrow_y + int(arrow_size * 0.2)
-        shaft_bottom = arrow_y + int(arrow_size * 0.6)
-        shaft_left = arrow_x + arrow_size // 2 - arrow_width // 2
-        shaft_right = arrow_x + arrow_size // 2 + arrow_width // 2
-
-        draw.rectangle([shaft_left, shaft_top, shaft_right, shaft_bottom], fill=color)
-
-        head_points = [
-            (arrow_x + arrow_size // 2, arrow_y + int(arrow_size * 0.8)),
-            (arrow_x + int(arrow_size * 0.2), shaft_bottom),
-            (arrow_x + int(arrow_size * 0.8), shaft_bottom),
-        ]
-        draw.polygon(head_points, fill=color)
-
-    @staticmethod
-    def _draw_clipboard(draw: ImageDraw.ImageDraw, size: int, color: tuple):
-        clip_size = int(size * 0.36)
-        clip_x = size - clip_size - int(size * 0.04)
-        clip_y = size - clip_size - int(size * 0.04)
-        border_width = int(size * 0.05)
-        radius = int(size * 0.03)
-
-        draw.rounded_rectangle(
-            [clip_x, clip_y, clip_x + clip_size, clip_y + clip_size],
-            radius=radius,
-            outline=color,
-            width=border_width,
-        )
-
-        line_y1 = clip_y + clip_size // 3
-        line_y2 = clip_y + 2 * clip_size // 3
-        margin = int(size * 0.05)
-        line_width = int(size * 0.04)
-
-        draw.line(
-            [clip_x + margin, line_y1, clip_x + clip_size - margin, line_y1],
-            fill=color, width=line_width,
-        )
-        draw.line(
-            [clip_x + margin, line_y2, clip_x + clip_size - margin, line_y2],
-            fill=color, width=line_width,
-        )
-
-    @staticmethod
-    def _draw_speaker(draw: ImageDraw.ImageDraw, size: int, color: tuple):
-        spk_size = int(size * 0.32)
-        spk_x = size - spk_size - int(size * 0.04)
-        spk_y = size - spk_size - int(size * 0.04)
-        body_w = int(spk_size * 0.4)
-        body_h = int(spk_size * 0.5)
-
-        cx = spk_x + spk_size // 2
-        cy = spk_y + spk_size // 2
-
+    def _draw_spark(draw: ImageDraw.ImageDraw, size: int) -> None:
+        cx = cy = size / 2
+        reach, waist = size * 0.30, size * 0.065
+        white = (255, 255, 255, 255)
         draw.polygon(
             [
-                (cx - body_w, cy - body_h // 3),
-                (cx - body_w // 2, cy - body_h // 3),
-                (cx - body_w // 2, cy + body_h // 3),
-                (cx - body_w, cy + body_h // 3),
+                (cx, cy - reach), (cx + waist, cy - waist), (cx + reach, cy), (cx + waist, cy + waist),
+                (cx, cy + reach), (cx - waist, cy + waist), (cx - reach, cy), (cx - waist, cy - waist),
             ],
-            fill=color,
+            fill=white,
         )
-        draw.polygon(
-            [
-                (cx - body_w // 2, cy - body_h // 3),
-                (cx + body_w // 2, cy - body_h),
-                (cx + body_w // 2, cy + body_h),
-                (cx - body_w // 2, cy + body_h // 3),
-            ],
-            fill=color,
+        draw.ellipse([size * 0.68, size * 0.15, size * 0.82, size * 0.29], fill=(52, 211, 153, 255))
+
+    @staticmethod
+    def _draw_record(draw: ImageDraw.ImageDraw, size: int) -> None:
+        c, r = size / 2, size * 0.21
+        draw.ellipse([c - r, c - r, c + r, c + r], fill=(255, 255, 255, 255))
+
+    @staticmethod
+    def _draw_download(draw: ImageDraw.ImageDraw, size: int) -> None:
+        white = (255, 255, 255, 255)
+        cx = size / 2
+        width = size * 0.075
+        top, bottom = size * 0.24, size * 0.56
+        half_head = size * 0.17
+        draw.rounded_rectangle(
+            [cx - width / 2, top, cx + width / 2, bottom + width], radius=width / 2, fill=white,
+        )
+        draw.polygon([(cx - half_head, bottom), (cx + half_head, bottom), (cx, size * 0.78)], fill=white)
+        draw.rounded_rectangle(
+            [size * 0.25, size * 0.82, size * 0.75, size * 0.82 + width], radius=width / 2, fill=white,
         )
 
-        arc_width = int(size * 0.03)
-        for i in range(1, 3):
-            r = int(spk_size * 0.15 * i)
-            draw.arc(
-                [cx + body_w // 2 - r, cy - r, cx + body_w // 2 + r, cy + r],
-                start=300, end=60, fill=color, width=arc_width,
-            )
+    @staticmethod
+    def _draw_progress(draw: ImageDraw.ImageDraw, size: int) -> None:
+        r = size * 0.26
+        c = size / 2
+        draw.arc([c - r, c - r, c + r, c + r], start=300, end=240, fill=(255, 255, 255, 110), width=int(size * 0.08))
+        draw.arc([c - r, c - r, c + r, c + r], start=300, end=150, fill=(255, 255, 255, 255), width=int(size * 0.08))
+
+    @staticmethod
+    def _draw_speaker(draw: ImageDraw.ImageDraw, size: int) -> None:
+        white = (255, 255, 255, 255)
+        cx, cy = size * 0.44, size / 2
+        draw.polygon(
+            [
+                (cx - size * 0.16, cy - size * 0.08), (cx - size * 0.06, cy - size * 0.08),
+                (cx + size * 0.06, cy - size * 0.19), (cx + size * 0.06, cy + size * 0.19),
+                (cx - size * 0.06, cy + size * 0.08), (cx - size * 0.16, cy + size * 0.08),
+            ],
+            fill=white,
+        )
+        for i, reach in enumerate((0.12, 0.21)):
+            r = size * reach
+            ox = cx + size * 0.06
+            draw.arc([ox - r, cy - r, ox + r, cy + r], start=-45, end=45, fill=white, width=int(size * (0.07 - i * 0.012)))
 
     def start(self):
-        def create_menu():
-            return pystray.Menu(
-                pystray.MenuItem("AIToys - Voice to Text", lambda: None, enabled=False),
-                pystray.Menu.SEPARATOR,
-                pystray.MenuItem(self._get_status_text, lambda: None, enabled=False),
-                pystray.MenuItem(self._get_model_location, lambda: None, enabled=False),
-                pystray.Menu.SEPARATOR,
-                pystray.MenuItem(
-                    f"Record ({label('voice')})",
-                    self._toggle_recording_action,
-                    enabled=bool(self.on_toggle_recording),
-                ),
-                pystray.MenuItem(
-                    f"Transcribe YouTube URL... ({label('youtube')})",
-                    self._transcribe_youtube_action,
-                    enabled=bool(self.on_transcribe_youtube),
-                ),
-                pystray.MenuItem(
-                    f"Transcribe File... ({label('file')})",
-                    self._transcribe_file_action,
-                    enabled=bool(self.on_transcribe_file),
-                ),
-                pystray.MenuItem(
-                    f"File Concatenator... ({label('concat')})",
-                    self._file_concatenator_action,
-                    enabled=bool(self.on_file_concatenator),
-                ),
-                pystray.MenuItem(
-                    f"Read Aloud ({label('tts')})",
-                    self._tts_action,
-                    enabled=bool(self.on_tts),
-                ),
-                pystray.MenuItem(
-                    f"Summarize & Read ({label('tts_summarize')})",
-                    self._tts_summarize_action,
-                    enabled=bool(self.on_tts_summarize),
-                ),
-                pystray.MenuItem(
-                    f"Summarize ({label('summarize')})",
-                    self._summarize_action,
-                    enabled=bool(self.on_summarize),
-                ),
-                pystray.Menu.SEPARATOR,
-                pystray.MenuItem(
-                    "Show History...",
-                    self._show_history_action,
-                    enabled=bool(self.on_show_history),
-                ),
-                pystray.Menu.SEPARATOR,
-                pystray.MenuItem(
-                    "Keep Model in Memory",
-                    self._toggle_keep_model_action,
-                    checked=lambda _: self.keep_model_enabled,
-                    enabled=bool(self.on_toggle_keep_model),
-                ),
-                pystray.MenuItem(
-                    "GPU Profile",
-                    pystray.Menu(
-                        pystray.MenuItem(
-                            "Standard (RTX 2080S 8GB)",
-                            lambda: self._set_gpu_profile_action("standard"),
-                            checked=lambda _: self._is_gpu_profile("standard"),
-                            radio=True,
-                        ),
-                        pystray.MenuItem(
-                            "High-End (RTX 3090+ 24GB)",
-                            lambda: self._set_gpu_profile_action("high_end"),
-                            checked=lambda _: self._is_gpu_profile("high_end"),
-                            radio=True,
-                        ),
-                    ),
-                    enabled=bool(self.on_set_gpu_profile),
-                ),
-                pystray.Menu.SEPARATOR,
-                pystray.MenuItem("Exit", self._quit_action),
-            )
-
         self.icon = pystray.Icon(
             "AIToys",
             self.create_icon_image("idle"),
             "AIToys - Ready",
-            menu=create_menu(),
+            menu=self._menu(),
         )
         self.thread = threading.Thread(target=self.icon.run, daemon=True)
         self.thread.start()
 
+    def _menu(self):
+        def item(text, action, hotkey=None, enabled=True):
+            return pystray.MenuItem(
+                f"{text} ({hotkey})" if hotkey else text, action, enabled=enabled,
+            )
+
+        def group(title, *items):
+            return pystray.MenuItem(title, pystray.Menu(*items))
+
+        return pystray.Menu(
+            pystray.MenuItem("AIToys - open panel", self._open_app_action, default=True),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(self._get_status_text, lambda: None, enabled=False),
+            pystray.MenuItem(self._get_model_location, lambda: None, enabled=False),
+            pystray.Menu.SEPARATOR,
+            item("Record voice", self._toggle_recording_action, label("voice"), bool(self.on_toggle_recording)),
+            group(
+                "Transcribe",
+                item(
+                    "Link, article or files from clipboard", self._transcribe_clipboard_action,
+                    label("transcribe"), bool(self.on_transcribe_clipboard),
+                ),
+                item("Video link...", self._transcribe_youtube_action, enabled=bool(self.on_transcribe_youtube)),
+                item("Audio or video file...", self._transcribe_file_action, enabled=bool(self.on_transcribe_file)),
+            ),
+            group(
+                "Text",
+                item("Concatenate files from clipboard", self._file_concatenator_action, label("concat"), bool(self.on_file_concatenator)),
+                item("Concatenate a folder...", self._concat_folder_action, enabled=bool(self.on_concat_folder)),
+                item("Summarize clipboard", self._summarize_action, label("summarize"), bool(self.on_summarize)),
+            ),
+            group(
+                "Speech",
+                item("Read clipboard aloud", self._tts_action, label("tts"), bool(self.on_tts)),
+                item("Clipboard as audio file", self._audio_file_action, label("audio_file"), bool(self.on_audio_file)),
+                *([self._voice_menu()] if self.voices else []),
+            ),
+            pystray.Menu.SEPARATOR,
+            *([group("Models", *[self._model_item(model) for model in self.models])] if self.models else []),
+            item("History...", self._show_history_action, enabled=bool(self.on_show_history)),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(
+                "Keep Whisper in memory",
+                self._toggle_keep_model_action,
+                checked=lambda _: self.keep_model_enabled,
+                enabled=bool(self.on_toggle_keep_model),
+            ),
+            pystray.MenuItem(
+                "Whisper size",
+                pystray.Menu(
+                    pystray.MenuItem(
+                        "Standard (RTX 2080S 8GB)",
+                        lambda: self._set_gpu_profile_action("standard"),
+                        checked=lambda _: self._is_gpu_profile("standard"),
+                        radio=True,
+                    ),
+                    pystray.MenuItem(
+                        "High-End (RTX 3090+ 24GB)",
+                        lambda: self._set_gpu_profile_action("high_end"),
+                        checked=lambda _: self._is_gpu_profile("high_end"),
+                        radio=True,
+                    ),
+                ),
+                enabled=bool(self.on_set_gpu_profile),
+            ),
+            pystray.Menu.SEPARATOR,
+            item("Exit", self._quit_action),
+        )
+
     def update_status(self, status: str):
-        self.status = status
+        known = status in self.STATUSES
+        self.status = status if known else "idle"
         if self.icon:
-            if status == "recording":
-                self.icon.icon = self.create_icon_image("recording")
-                self.icon.title = "AIToys - Recording"
-            elif status == "downloading":
-                self.icon.icon = self.create_icon_image("downloading")
-                self.icon.title = "AIToys - Downloading"
-            elif status == "processing":
-                self.icon.icon = self.create_icon_image("processing")
-                self.icon.title = "AIToys - Processing"
-            elif status == "speaking":
-                self.icon.icon = self.create_icon_image("speaking")
-                self.icon.title = "AIToys - Speaking..."
-            else:
-                self.icon.icon = self.create_icon_image("idle")
-                self.icon.title = "AIToys - Ready"
+            self.icon.icon = self.create_icon_image(self.status)
+            self.icon.title = f"AIToys - {status.capitalize() if known else 'Ready'}"
 
     def _get_status_text(self, _=None):
-        status_map = {
-            "idle": "Ready",
-            "recording": "Recording...",
-            "downloading": "Downloading...",
-            "processing": "Processing...",
-            "speaking": "Speaking...",
-        }
-        status = status_map.get(self.status, self.status.capitalize())
-        icon = {"idle": "✓", "recording": "●", "downloading": "⬇", "processing": "⚙", "speaking": "🔊"}.get(self.status, "○")
-        return f"{icon} Status: {status}"
+        return f"Status: {self.icon.title.split(' - ')[-1]}" if self.icon else "Status: Ready"
 
     def _get_model_location(self, _=None):
-        if self.get_model_status:
-            location = self.get_model_status()
-            if "VRAM" in location:
-                icon = "⚡"
-            elif "RAM" in location:
-                icon = "💾"
-            else:
-                icon = "○"
-            return f"{icon} Model: {location}"
-        return "○ Model: Unknown"
+        return f"Whisper: {self.get_model_status()}" if self.get_model_status else "Whisper: Unknown"
+
+    def _model_item(self, model: ManagedModel) -> "pystray.MenuItem":
+        def run(action: str):
+            return lambda: self.on_model_action(model.name, action)
+
+        def enabled(action: str):
+            return lambda _: getattr(model, action) is not None and not self.model_state(model.name).endswith("...")
+
+        return pystray.MenuItem(
+            lambda _: f"{model.name}: {self.model_state(model.name)}",
+            pystray.Menu(
+                pystray.MenuItem("Load", run("load"), enabled=enabled("load")),
+                pystray.MenuItem("Unload", run("unload"), enabled=enabled("unload")),
+            ),
+        )
+
+    def _voice_menu(self) -> "pystray.MenuItem":
+        def pick(name):
+            return lambda: (self.on_select_voice(name), self.refresh_menu())
+
+        names = ["Auto"] + self.voices()
+        items = []
+        for name in names:
+            value = None if name == "Auto" else name
+            items.append(pystray.MenuItem(
+                name, pick(value), radio=True,
+                checked=lambda _, v=value: (self.get_voice() or None) == v,
+            ))
+        return pystray.MenuItem("Voice", pystray.Menu(*items))
+
+    def refresh_menu(self) -> None:
+        if self.icon:
+            self.icon.menu = self._menu()
+            self.icon.update_menu()
+
+    def _open_app_action(self, _=None):
+        if self.on_open_app:
+            self.on_open_app()
 
     def _toggle_recording_action(self, _=None):
         if self.on_toggle_recording:
@@ -360,6 +284,10 @@ class TrayIcon:
             if self.icon:
                 self.icon.update_menu()
 
+    def _transcribe_clipboard_action(self, _=None):
+        if self.on_transcribe_clipboard:
+            self.on_transcribe_clipboard()
+
     def _transcribe_youtube_action(self, _=None):
         if self.on_transcribe_youtube:
             self.on_transcribe_youtube()
@@ -367,6 +295,10 @@ class TrayIcon:
     def _transcribe_file_action(self, _=None):
         if self.on_transcribe_file:
             self.on_transcribe_file()
+
+    def _concat_folder_action(self, _=None):
+        if self.on_concat_folder:
+            self.on_concat_folder()
 
     def _file_concatenator_action(self, _=None):
         if self.on_file_concatenator:
@@ -376,9 +308,9 @@ class TrayIcon:
         if self.on_tts:
             self.on_tts()
 
-    def _tts_summarize_action(self, _=None):
-        if self.on_tts_summarize:
-            self.on_tts_summarize()
+    def _audio_file_action(self, _=None):
+        if self.on_audio_file:
+            self.on_audio_file()
 
     def _summarize_action(self, _=None):
         if self.on_summarize:

@@ -1,9 +1,14 @@
 import threading
 from typing import Optional
 
-from src.application.services.tts_audio_cache import TTSAudioCache
-from src.core.interfaces import IAppNotifier, IClipboard, ISummarizer, ITTSEngine
 from src import log
+from src.application.services.tts_audio_cache import TTSAudioCache
+from src.core.interfaces import (
+    IAppNotifier,
+    IClipboard,
+    ISummarizer,
+    ITTSEngine,
+)
 
 
 class ProcessTTSUseCase:

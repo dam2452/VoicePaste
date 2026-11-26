@@ -1,7 +1,10 @@
 import os
 from unittest.mock import patch
 
-from src.env_config import get, load_env
+from src.env_config import (
+    get,
+    load_env,
+)
 
 
 def test_get_existing_var():

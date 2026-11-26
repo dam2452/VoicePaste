@@ -1,10 +1,16 @@
-import time
 from pathlib import Path
+import time
 from typing import List
 
-from src.core.dtos import CacheEntry
-from src.core.interfaces import ICacheManager, IAppNotifier, IClipboard, ITranscriber, ILocalFileProcessor
 from src import log
+from src.core.dtos import CacheEntry
+from src.core.interfaces import (
+    IAppNotifier,
+    ICacheManager,
+    IClipboard,
+    ILocalFileProcessor,
+    ITranscriber,
+)
 
 
 class TranscribeFileUseCase:
@@ -74,10 +80,12 @@ class TranscribeFileUseCase:
             text = self._transcriber.transcribe(audio)
             if text:
                 log.xscr(text)
-                self._cache.put(file_path, CacheEntry(
-                    text=text, timestamp=time.time(),
-                    source_type='file', title=audio.source_name,
-                ))
+                self._cache.put(
+                    file_path, CacheEntry(
+                        text=text, timestamp=time.time(),
+                        source_type='file', title=audio.source_name,
+                    ),
+                )
                 results.append(text)
             else:
                 log.warn(f"No transcription result for: {audio.source_name}")

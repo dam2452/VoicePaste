@@ -6,9 +6,9 @@ from typing import Optional
 from scipy.io import wavfile
 import yt_dlp
 
-from src.core.dtos import AudioData
-from src.audio_utils import normalize_audio
 from src import log
+from src.audio_utils import normalize_audio
+from src.core.dtos import AudioData
 
 
 class YtDlpDownloader:
@@ -18,15 +18,11 @@ class YtDlpDownloader:
 
     @staticmethod
     def is_valid_url(url: str) -> bool:
-        patterns = [
-            r'(https?://)?(www\.)?(youtube|youtu|youtube-nocookie)\.(com|be)/',
-            r'(https?://)?(www\.)?youtu\.be/',
-        ]
-        return any(re.match(p, url) for p in patterns)
+        return re.match(r'https?://[^\s]+$', url) is not None
 
     def download_audio(self, url: str) -> Optional[AudioData]:
         if not self.is_valid_url(url):
-            log.warn(f"Not a YouTube URL: [dim]{url}[/dim]")
+            log.warn(f"Not a link: [dim]{url}[/dim]")
             return None
 
         temp_path = self._temp_dir / 'aitoys_yt_audio.wav'
@@ -73,7 +69,7 @@ class YtDlpDownloader:
             return AudioData(data=audio, sample_rate=sample_rate, source_name=title)
 
         except Exception as e:  # pylint: disable=broad-exception-caught
-            log.error(f"YouTube download error: {e}")
+            log.error(f"Download error: {e}")
             try:
                 if temp_path.exists():
                     temp_path.unlink()

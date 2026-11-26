@@ -5,6 +5,7 @@ import sys
 import threading
 from typing import (
     Callable,
+    Dict,
     List,
     Optional,
     Set,
@@ -13,8 +14,6 @@ from typing import (
 DEFAULT_EXCLUDE_DIRS = {'.git', '__pycache__', 'node_modules', '.venv', 'venv', '.idea', '.vs'}
 SEPARATOR_LINE = '#' * 80
 DEFAULT_MAX_FILE_SIZE_KB = 500
-SESSION_TIMEOUT_FOLDER = 180.0
-SESSION_TIMEOUT_EXTENSION = 3.0
 
 
 def is_excluded(path: Path, exclude_dirs: set[str]) -> bool:
@@ -47,7 +46,7 @@ def read_file_safe(file_path: Path) -> Optional[str]:
     return None
 
 
-def concatenate_specific_files(
+def concatenate_specific_files(  # pylint: disable=too-many-locals
     file_paths: List[Path],
     root: Optional[Path] = None,
     max_file_size_kb: int = DEFAULT_MAX_FILE_SIZE_KB,
@@ -59,12 +58,16 @@ def concatenate_specific_files(
     unique_paths = list({p.resolve(): p for p in file_paths}.values())
 
     if root is None:
-        root = Path(os.path.commonpath([str(p) for p in unique_paths]))
-        if root.is_file():
-            root = root.parent
+        try:
+            root = Path(os.path.commonpath([str(p) for p in unique_paths]))
+        except ValueError:
+            root = None
+        else:
+            if root.is_file():
+                root = root.parent
 
     max_size_bytes = max_file_size_kb * 1024
-    collected_files = sorted(unique_paths, key=lambda p: str(p).lower())
+    collected_files = unique_paths
 
     output_parts: list[str] = []
     skipped_files: list[str] = []
@@ -72,7 +75,7 @@ def concatenate_specific_files(
 
     for file_path in collected_files:
         try:
-            relative_path = file_path.relative_to(root)
+            relative_path = file_path.relative_to(root) if root else Path(file_path.name)
         except ValueError:
             relative_path = file_path.name
 
@@ -120,7 +123,7 @@ def concatenate_specific_files(
     return result
 
 
-def concatenate_files(
+def concatenate_files(  # pylint: disable=too-many-locals
     folder_path: str,
     extensions: List[str],
     exclude_dirs: Optional[List[str]] = None,
@@ -193,152 +196,38 @@ class ConcatenatorSession:
         self,
         on_complete: Optional[Callable[[str], None]] = None,
         on_status: Optional[Callable[[str], None]] = None,
-        folder_timeout: float = SESSION_TIMEOUT_FOLDER,
-        extension_timeout: float = SESSION_TIMEOUT_EXTENSION,
     ):
-        self.folder_path: Optional[str] = None
-        self.extensions: Set[str] = set()
-        self.specific_files: List[Path] = []
         self.on_complete = on_complete
         self.on_status = on_status or print
-        self.folder_timeout = folder_timeout
-        self.extension_timeout = extension_timeout
-        self._timer: Optional[threading.Timer] = None
         self._lock = threading.Lock()
 
-    def _cancel_timer(self):
-        if self._timer:
-            self._timer.cancel()
-            self._timer = None
-
-    def _start_timer(self, timeout: float):
-        self._cancel_timer()
-        self._timer = threading.Timer(timeout, self._on_timeout)
-        self._timer.daemon = True
-        self._timer.start()
-
-    def _run_concatenation(self):
-        if self.specific_files:
-            self.on_status(f"Concatenating {len(self.specific_files)} files...")
+    def concat_paths(self, file_paths: List[Path]) -> str:
+        with self._lock:
+            count = len(file_paths)
+            self.on_status(f"Concatenating {count} files...")
             try:
-                result = concatenate_specific_files(file_paths=self.specific_files)
+                result = concatenate_specific_files(file_paths=file_paths)
                 if self.on_complete:
                     self.on_complete(result)
-                file_count = result.count("# FILE:")
-                self.on_status(f"Done: {file_count} files / {len(result)} chars copied to clipboard")
             except Exception as e:  # pylint: disable=broad-exception-caught
                 self.on_status(f"Concatenation error: {e}")
-            finally:
-                self.reset()
-            return
-
-        if not self.folder_path or not self.extensions:
-            self.on_status("Session expired: folder or extensions missing")
-            self.reset()
-            return
-
-        exts = ', '.join(sorted(self.extensions))
-        self.on_status(f"Concatenating [{exts}] from {self.folder_path}...")
-        try:
-            result = concatenate_files(
-                folder_path=self.folder_path,
-                extensions=list(self.extensions),
-            )
-            if self.on_complete:
-                self.on_complete(result)
-            file_count = result.count("# FILE:")
-            self.on_status(f"Done: {file_count} files / {len(result)} chars copied to clipboard")
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            self.on_status(f"Concatenation error: {e}")
-        finally:
-            self.reset()
-
-    def _on_timeout(self):
-        with self._lock:
-            self._run_concatenation()
-
-    def reset(self):
-        self._cancel_timer()
-        self.folder_path = None
-        self.extensions = set()
-        self.specific_files = []
-
-    def _find_common_root(self, paths: List[Path]) -> Optional[Path]:
-        if not paths:
-            return None
-        if len(paths) == 1:
-            return paths[0].parent
-        try:
-            common = Path(os.path.commonpath([str(p) for p in paths]))
-            if common.is_file():
-                common = common.parent
-            return common if common.is_dir() else None
-        except ValueError:
-            return None
-
-    def _process_multiple_files(self, lines: List[str]) -> Optional[str]:
-        valid_paths: List[Path] = []
-        extensions: Set[str] = set()
-
-        for line in lines:
-            cleaned = line.strip().strip('"').strip("'")
-            if not cleaned:
-                continue
-            path = Path(cleaned)
-            if path.is_file():
-                valid_paths.append(path.resolve())
-                ext = path.suffix.lower()
-                if ext:
-                    extensions.add(ext)
-
-        if len(valid_paths) < 2:
-            return None
-
-        unique_paths = list({p: p for p in valid_paths}.values())
-        common_root = self._find_common_root(unique_paths)
-        if not common_root:
-            return None
-
-        self.specific_files = unique_paths
-        self.folder_path = str(common_root)
-        self.extensions = extensions
-        self._start_timer(self.extension_timeout)
-        return f"Will concat {len(unique_paths)} specific files from {self.folder_path} in 3s..."
-
-    def process_clipboard(self, clipboard_text: str) -> str:
-        with self._lock:
-            lines = clipboard_text.strip().split('\n')
-            if len(lines) > 1:
-                result = self._process_multiple_files(lines)
-                if result:
-                    return result
-
-            text = clipboard_text.strip().strip('"').strip("'")
-            path = Path(text)
-
-            if path.is_file():
-                ext = path.suffix.lower()
-                if not ext:
-                    return "File has no extension"
-                folder = str(path.parent.resolve())
-                if not self.folder_path:
-                    self.folder_path = folder
-                self.extensions.add(ext)
-                exts = ', '.join(sorted(self.extensions))
-                self._start_timer(self.extension_timeout)
-                return f"Will concat [{exts}] from {self.folder_path} in 3s..."
-
-            return f"Not a valid path: {text}"
-
-    def get_status(self) -> str:
-        if not self.folder_path:
-            return "No folder set"
-        if not self.extensions:
-            return f"Folder: {self.folder_path} | No extensions yet"
-        return f"Folder: {self.folder_path} | Extensions: {', '.join(sorted(self.extensions))}"
+                return f"Concatenation error: {e}"
+            done = result.count("# FILE:")
+            skipped = count - done
+            if not done:
+                message = "None of the files could be read as text"
+            else:
+                message = f"Done: {done} of {count} files"
+                message += f" ({skipped} skipped) / " if skipped else " / "
+                message += f"{len(result)} chars copied to clipboard"
+            self.on_status(message)
+            return message
 
 
-def show_concatenator_dialog(
+COMMON_EXTENSIONS = (".py", ".ts", ".js", ".tsx", ".vue", ".md", ".txt", ".json", ".html", ".css")
+
+
+def show_concatenator_dialog(  # pylint: disable=too-many-locals,too-many-statements
     on_result: Optional[Callable[[str], None]] = None,
     initial_folder: Optional[str] = None,
 ) -> None:
@@ -352,73 +241,123 @@ def show_concatenator_dialog(
         DIM,
         ERROR,
         FG,
-        SUCCESS,
         SURFACE,
         setup_window,
     )
 
     win = ctk.CTk()
-    setup_window(win, "AIToys - File Concatenator", 620, 590)
+    setup_window(win, "AIToys - Concatenate Folder", 640, 600)
 
     content = ctk.CTkFrame(win, fg_color=BG)
     content.pack(fill="both", expand=True, padx=24, pady=20)
 
+    text = ctk.CTkFont(size=13)
+    text_bold = ctk.CTkFont(size=13, weight="bold")
+    label = ctk.CTkFont(size=12)
+
     ctk.CTkLabel(
-        content, text="File Concatenator", font=ctk.CTkFont(size=20, weight="bold"),
-        text_color=FG,
+        content, text="Concatenate folder", font=ctk.CTkFont(size=20, weight="bold"), text_color=FG,
     ).pack(anchor="w")
     ctk.CTkLabel(
-        content, text="Collect source files into a single block for LLM context.",
-        font=ctk.CTkFont(size=12), text_color=DIM,
-    ).pack(anchor="w", pady=(2, 10))
+        content, text="Joins the matching files into one text block you can paste into an AI chat.",
+        font=label, text_color=DIM,
+    ).pack(anchor="w", pady=(2, 14))
 
-    def labeled_entry(label: str, value: str = "", placeholder: str = "") -> ctk.CTkEntry:
-        ctk.CTkLabel(
-            content, text=label, font=ctk.CTkFont(size=12),
-            text_color=DIM, anchor="w",
-        ).pack(fill="x")
-        entry = ctk.CTkEntry(
-            content, fg_color=SURFACE, border_color=SURFACE,
-            text_color=FG, placeholder_text=placeholder,
-            font=ctk.CTkFont(size=13), height=36,
-        )
-        entry.pack(fill="x", pady=(2, 8))
-        if value:
-            entry.insert(0, value)
-        return entry
-
-    def labeled_entry_with_browse(
-        label: str, value: str = "",
-        placeholder: str = "",
-        browse_fn: Optional[Callable] = None,
-    ) -> ctk.CTkEntry:
-        ctk.CTkLabel(
-            content, text=label, font=ctk.CTkFont(size=12),
-            text_color=DIM, anchor="w",
-        ).pack(fill="x")
-        row = ctk.CTkFrame(content, fg_color=BG)
-        row.pack(fill="x", pady=(2, 8))
-        entry = ctk.CTkEntry(
-            row, fg_color=SURFACE, border_color=SURFACE,
-            text_color=FG, placeholder_text=placeholder,
-            font=ctk.CTkFont(size=13), height=36,
-        )
-        entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        if value:
-            entry.insert(0, value)
-        if browse_fn:
-            ctk.CTkButton(
-                row, text="Browse", command=browse_fn, width=80, height=36,
-                fg_color=SURFACE, text_color=FG, hover_color="#3a3a5c",
-                font=ctk.CTkFont(size=12),
-            ).pack(side="left")
-        return entry
+    ctk.CTkLabel(content, text="Folder", font=label, text_color=DIM, anchor="w").pack(fill="x")
+    folder_row = ctk.CTkFrame(content, fg_color=BG)
+    folder_row.pack(fill="x", pady=(2, 12))
+    folder_entry = ctk.CTkEntry(
+        folder_row, fg_color=SURFACE, border_color=SURFACE, text_color=FG,
+        placeholder_text="Path to folder", font=text, height=36,
+    )
+    folder_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+    if initial_folder:
+        folder_entry.insert(0, initial_folder)
 
     def browse_folder() -> None:
-        path = filedialog.askdirectory(title="Select folder to concatenate")
+        path = filedialog.askdirectory(title="Choose folder", initialdir=folder_entry.get() or None)
         if path:
             folder_entry.delete(0, "end")
             folder_entry.insert(0, path)
+
+    ctk.CTkButton(
+        folder_row, text="Browse...", command=browse_folder, width=90, height=36,
+        fg_color=SURFACE, text_color=FG, hover_color="#3a3a5c", font=text,
+    ).pack(side="left")
+
+    ctk.CTkLabel(content, text="File types", font=label, text_color=DIM, anchor="w").pack(fill="x")
+    selected: Set[str] = {".py"}
+    chips: Dict[str, ctk.CTkButton] = {}
+
+    ext_entry = ctk.CTkEntry(
+        content, fg_color=SURFACE, border_color=SURFACE, text_color=FG,
+        placeholder_text=".py .md ...", font=text, height=36,
+    )
+    ext_entry.insert(0, ".py")
+
+    def sync_chips() -> None:
+        for ext, chip in chips.items():
+            on = ext in selected
+            chip.configure(fg_color=ACCENT if on else SURFACE, text_color=BG if on else FG)
+
+    def toggle(ext: str) -> None:
+        selected.symmetric_difference_update({ext})
+        ext_entry.delete(0, "end")
+        ext_entry.insert(0, " ".join(e for e in COMMON_EXTENSIONS if e in selected))
+        sync_chips()
+
+    def read_entry() -> None:
+        selected.clear()
+        selected.update(e.lower() if e.startswith(".") else f".{e}" for e in ext_entry.get().split())
+        sync_chips()
+
+    ext_entry.bind("<KeyRelease>", lambda _e: read_entry())
+
+    chips_frame = ctk.CTkFrame(content, fg_color=BG)
+    chips_frame.pack(fill="x", pady=(6, 6))
+    for index, ext in enumerate(COMMON_EXTENSIONS):
+        chip = ctk.CTkButton(
+            chips_frame, text=ext, command=lambda e=ext: toggle(e), width=72, height=30,
+            hover_color="#a8c8ff", font=text_bold, corner_radius=8,
+        )
+        chip.grid(row=index // 5, column=index % 5, padx=(0, 8), pady=(0, 8) if index < 5 else 0, sticky="w")
+        chips[ext] = chip
+    for column in range(5):
+        chips_frame.grid_columnconfigure(column, weight=1)
+    sync_chips()
+    ext_entry.pack(fill="x", pady=(2, 14))
+
+    options = ctk.CTkFrame(content, fg_color=SURFACE, corner_radius=10)
+    options.pack(fill="x", pady=(0, 14))
+    pad = {"padx": 14}
+    ctk.CTkLabel(
+        options, text="Options", font=label, text_color=DIM, anchor="w",
+    ).pack(fill="x", pady=(10, 6), **pad)
+
+    exclude_entry = ctk.CTkEntry(
+        options, fg_color=BG, border_color=BG, text_color=FG, font=text, height=32,
+        placeholder_text=".git node_modules .venv",
+    )
+    exclude_entry.pack(fill="x", pady=(0, 8), **pad)
+    size_row = ctk.CTkFrame(options, fg_color="transparent")
+    size_row.pack(fill="x", padx=14, pady=(0, 12))
+    ctk.CTkLabel(size_row, text="Skip files larger than (KB)", font=label, text_color=FG, anchor="w").pack(
+        side="left",
+    )
+    size_entry = ctk.CTkEntry(size_row, fg_color=BG, border_color=BG, text_color=FG, font=text, height=32, width=110)
+    size_entry.insert(0, str(DEFAULT_MAX_FILE_SIZE_KB))
+    size_entry.pack(side="right")
+
+    checks_row = ctk.CTkFrame(content, fg_color=BG)
+    checks_row.pack(fill="x", pady=(0, 10))
+
+    def sync_save() -> None:
+        on = bool(save_cb.get())
+        if on:
+            output_row.pack(fill="x", pady=(0, 14), before=status_label)
+        else:
+            output_row.pack_forget()
+        run_btn.configure(text="Save to file" if on else "Copy to clipboard")
 
     def browse_output() -> None:
         path = filedialog.asksaveasfilename(
@@ -429,133 +368,98 @@ def show_concatenator_dialog(
             output_entry.delete(0, "end")
             output_entry.insert(0, path)
 
-    folder_entry = labeled_entry_with_browse(
-        "Folder", value=initial_folder or "",
-        placeholder="Path to folder...",
-        browse_fn=browse_folder,
-    )
-    ext_entry = labeled_entry(
-        "Extensions", value=".py .js .ts",
-        placeholder=".py .ts .md",
-    )
-    exclude_entry = labeled_entry(
-        "Exclude dirs (space-separated)",
-        placeholder="dist build tests .venv",
-    )
-
-    size_row = ctk.CTkFrame(content, fg_color=BG)
-    size_row.pack(fill="x", pady=(0, 8))
-    ctk.CTkLabel(
-        size_row, text="Max file size (KB)", font=ctk.CTkFont(size=12),
-        text_color=DIM,
-    ).pack(side="left")
-    size_entry = ctk.CTkEntry(
-        size_row, fg_color=SURFACE, border_color=SURFACE,
-        text_color=FG, font=ctk.CTkFont(size=13), height=36, width=100,
-    )
-    size_entry.pack(side="left", padx=8)
-    size_entry.insert(0, str(DEFAULT_MAX_FILE_SIZE_KB))
-
-    output_entry = labeled_entry_with_browse(
-        "Save to file (optional)",
-        placeholder="Leave blank to only copy to clipboard",
-        browse_fn=browse_output,
-    )
-
-    opts_row = ctk.CTkFrame(content, fg_color=BG)
-    opts_row.pack(fill="x", pady=(0, 12))
-    clipboard_cb = ctk.CTkCheckBox(
-        opts_row, text="Copy to clipboard",
-        text_color=FG, fg_color=ACCENT, hover_color=ACCENT,
-        font=ctk.CTkFont(size=13),
-    )
-    clipboard_cb.select()
-    clipboard_cb.pack(side="left", padx=(0, 20))
     summary_cb = ctk.CTkCheckBox(
-        opts_row, text="Include summary header",
-        text_color=FG, fg_color=ACCENT, hover_color=ACCENT,
-        font=ctk.CTkFont(size=13),
+        checks_row, text="Add a summary header", text_color=FG, fg_color=ACCENT, hover_color=ACCENT, font=text,
     )
     summary_cb.select()
-    summary_cb.pack(side="left")
+    summary_cb.pack(side="left", padx=(0, 24))
 
-    status_label = ctk.CTkLabel(
-        content, text="", font=ctk.CTkFont(size=12),
-        text_color=DIM, anchor="w",
+    output_row = ctk.CTkFrame(content, fg_color=BG)
+    output_row.pack(fill="x", pady=(0, 14))
+    output_entry = ctk.CTkEntry(
+        output_row, fg_color=SURFACE, border_color=SURFACE, text_color=FG, font=text, height=36,
+        placeholder_text="Where to save the file",
     )
-    status_label.pack(fill="x", pady=(0, 8))
+    output_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+    browse_output_btn = ctk.CTkButton(
+        output_row, text="Browse...", command=browse_output, width=90, height=36,
+        fg_color=SURFACE, text_color=FG, hover_color="#3a3a5c", font=text,
+    )
+    browse_output_btn.pack(side="left")
+    save_cb = ctk.CTkCheckBox(
+        checks_row, text="Also save to a file", command=sync_save,
+        text_color=FG, fg_color=ACCENT, hover_color=ACCENT, font=text,
+    )
+    save_cb.pack(side="left")
 
-    btn_row = ctk.CTkFrame(content, fg_color=BG)
-    btn_row.pack(fill="x")
+    status_label = ctk.CTkLabel(content, text="", font=label, text_color=DIM, anchor="w")
+    status_label.pack(fill="x", pady=(0, 10))
+
+    def fail(message: str) -> None:
+        status_label.configure(text=message, text_color=ERROR)
 
     def on_run() -> None:
         folder = folder_entry.get().strip()
         if not folder:
-            status_label.configure(text="Select a folder first.", text_color=ERROR)
+            fail("Choose a folder first.")
             return
         extensions = ext_entry.get().split()
         if not extensions:
-            status_label.configure(text="Enter at least one extension.", text_color=ERROR)
+            fail("Choose at least one file type.")
             return
-        exclude = exclude_entry.get().split()
         try:
             max_size = int(size_entry.get())
         except ValueError:
-            max_size = DEFAULT_MAX_FILE_SIZE_KB
+            fail("Max file size must be a number.")
+            return
+        output_path = output_entry.get().strip() if save_cb.get() else ""
+        if save_cb.get() and not output_path:
+            fail("Choose where to save the file.")
+            return
 
-        status_label.configure(text="Processing...", text_color=DIM)
+        status_label.configure(text="Concatenating...", text_color=DIM)
         run_btn.configure(state="disabled")
         win.update()
 
-        try:  # pylint: disable=too-many-try-statements
+        try:
             result = concatenate_files(
                 folder_path=folder, extensions=extensions,
-                exclude_dirs=exclude, max_file_size_kb=max_size,
+                exclude_dirs=exclude_entry.get().split(), max_file_size_kb=max_size,
                 include_summary=bool(summary_cb.get()),
             )
             file_count = result.count("# FILE:")
-            output_path = output_entry.get().strip()
             if output_path:
                 Path(output_path).write_text(result, encoding="utf-8")
-            if clipboard_cb.get():
-                import pyperclip  # pylint: disable=import-outside-toplevel
-                pyperclip.copy(result)
             if on_result:
                 on_result(result)
-            parts = [f"{file_count} files", f"{len(result):,} chars"]
-            if clipboard_cb.get():
-                parts.append("copied to clipboard")
-            if output_path:
-                parts.append(f"saved to {Path(output_path).name}")
-            status_label.configure(text="Done: " + "  /  ".join(parts), text_color=SUCCESS)
+            if not output_path:
+                win.destroy()
+                return
+            status_label.configure(
+                text=f"Saved {file_count} files to {Path(output_path).name}", text_color=FG,
+            )
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            status_label.configure(text=f"Error: {exc}", text_color=ERROR)
+            fail(f"Error: {exc}")
         finally:
             run_btn.configure(state="normal")
             win.update()
 
-    def on_cancel() -> None:
-        win.destroy()
-
+    btn_row = ctk.CTkFrame(content, fg_color=BG)
+    btn_row.pack(fill="x")
     ctk.CTkButton(
-        btn_row, text="Cancel", command=on_cancel, width=110, height=44,
-        fg_color=SURFACE, text_color=FG, hover_color="#3a3a5c",
-        font=ctk.CTkFont(size=13),
+        btn_row, text="Cancel", command=win.destroy, width=100, height=40,
+        fg_color=SURFACE, text_color=FG, hover_color="#3a3a5c", font=text,
     ).pack(side="right")
     run_btn = ctk.CTkButton(
-        btn_row, text="Run", command=on_run, width=110, height=44,
-        fg_color=ACCENT, text_color=BG, hover_color="#a8c8ff",
-        font=ctk.CTkFont(size=13, weight="bold"),
+        btn_row, text="Copy to clipboard", command=on_run, width=170, height=40,
+        fg_color=ACCENT, text_color=BG, hover_color="#a8c8ff", font=text_bold,
     )
     run_btn.pack(side="right", padx=(0, 8))
+    sync_save()
 
     win.bind("<Return>", lambda _e: on_run())
-    win.bind("<Escape>", lambda _e: on_cancel())
-
-    if initial_folder:
-        ext_entry.focus()
-    else:
-        folder_entry.focus()
+    win.bind("<Escape>", lambda _e: win.destroy())
+    (ext_entry if initial_folder else folder_entry).focus()
     win.mainloop()
 
 

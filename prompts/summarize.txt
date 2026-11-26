@@ -13,4 +13,3 @@ Zasady:
 4. Działa uniwersalnie: artykuł naukowy, raport, post, długi wywiad, dokumentacja — dopasuj poziom abstrakcji do źródła, ale zachowaj strukturę.
 5. Jeśli tekst zawiera sprzeczności, niepewności albo autor wprost czegoś nie wie — zaznacz to, nie zamiataj pod dywan.
 6. Wnioski formułuj asertywnie na podstawie treści, nie dokładaj własnej wiedzy spoza tekstu. Jeśli coś jest twoją interpretacją, oznacz to („interpretacja:").
-

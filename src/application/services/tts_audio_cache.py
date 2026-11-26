@@ -1,11 +1,15 @@
 import hashlib
 import json
+from pathlib import Path
 import threading
 import time
-from pathlib import Path
-from typing import Dict, Optional
+from typing import (
+    Dict,
+    Optional,
+)
 
 from src import log
+from src.application.services import ttl_timer
 
 
 class TTSAudioCache:
@@ -52,8 +56,7 @@ class TTSAudioCache:
         return path
 
     def shutdown(self) -> None:
-        if self._cleanup_timer:
-            self._cleanup_timer.cancel()
+        ttl_timer.cancel(self._cleanup_timer)
 
     def _evict(self, key: str) -> None:
         audio = self._CACHE_DIR / f"{key}.wav"
@@ -66,11 +69,7 @@ class TTSAudioCache:
         self._save_index()
 
     def _schedule_cleanup(self) -> None:
-        if self._cleanup_timer:
-            self._cleanup_timer.cancel()
-        self._cleanup_timer = threading.Timer(self._TTL, self._cleanup_expired)
-        self._cleanup_timer.daemon = True
-        self._cleanup_timer.start()
+        self._cleanup_timer = ttl_timer.restart(self._cleanup_timer, self._TTL, self._cleanup_expired)
 
     def _cleanup_expired(self) -> None:
         with self._lock:
