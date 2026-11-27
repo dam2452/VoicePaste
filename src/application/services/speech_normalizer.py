@@ -7,12 +7,31 @@ from src import log
 
 _CHUNK_SIZE = 6000
 _SENTENCE_GAP = re.compile(r"(?<=[.!?…])\s+")
+_WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
+_POLISH_LETTERS = set("ąćęłńóśźż")
+_ENGLISH_WORDS = frozenset(
+    "the and of to in is for with on that this are was it as at by from be have has not you your we our".split()
+)
+_POLISH_WORDS = frozenset("i w z na do nie jest to się że ale oraz dla od po jak też są".split())
+
+
+def is_polish(text: str) -> bool:
+    words = _WORD.findall(text.lower())
+    if not words:
+        return True
+    letters = sum(len(word) for word in words)
+    if letters and sum(letter in _POLISH_LETTERS for word in words for letter in word) * 500 >= letters:
+        return True
+    english = sum(word in _ENGLISH_WORDS for word in words)
+    polish = sum(word in _POLISH_WORDS for word in words)
+    return not (english >= 3 and english > 2 * polish)
 
 
 class SpeechNormalizer:
-    def __init__(self, summarizer, system_prompt: str, chunk_size: int = _CHUNK_SIZE) -> None:
+    def __init__(self, summarizer, system_prompt: str, system_prompt_en: str = "", chunk_size: int = _CHUNK_SIZE) -> None:
         self._summarizer = summarizer
         self._system_prompt = system_prompt
+        self._system_prompt_en = system_prompt_en
         self._chunk_size = chunk_size
 
     def normalize(self, text: str) -> str:
@@ -23,8 +42,11 @@ class SpeechNormalizer:
         for index, chunk in enumerate(chunks, 1):
             if len(chunks) > 1:
                 log.info(f"Chunk {index}/{len(chunks)}")
-            parts.append(self._summarizer.summarize(chunk, self._system_prompt))
+            parts.append(self._summarizer.summarize(chunk, self._prompt(chunk)))
         return "\n\n".join(part.strip() for part in parts if part.strip())
+
+    def _prompt(self, chunk: str) -> str:
+        return self._system_prompt if is_polish(chunk) or not self._system_prompt_en else self._system_prompt_en
 
     @classmethod
     def _chunks(cls, text: str, size: int) -> List[str]:

@@ -1,7 +1,9 @@
 import re
 from unittest.mock import Mock
 
-from src.application.services.speech_normalizer import SpeechNormalizer
+import pytest
+
+from src.application.services.speech_normalizer import SpeechNormalizer, is_polish
 
 PROMPT = "prompt"
 
@@ -68,3 +70,37 @@ def test_empty_answers_are_dropped():
     normalizer = SpeechNormalizer(summarizer, PROMPT, chunk_size=10)
 
     assert normalizer.normalize("a\n\nb") == ""
+
+
+@pytest.mark.parametrize("text, polish", [
+    ("Model Whisper osiągnął WER 4,2% na zbiorze testowym.", True),
+    ("Mamy 3 dni na rezerwację.", True),
+    ("The team shipped v3.2.1 on Friday, with a 37% drop.", False),
+    ("To be or not to be, that is the question.", False),
+    ("GitHub, Docker i Kubernetes.", True),
+    ("", True),
+])
+def test_language_is_told_from_letters_and_function_words(text, polish):
+    assert is_polish(text) is polish
+
+
+def test_each_chunk_is_prepared_with_the_prompt_in_its_own_language():
+    calls = []
+    summarizer = Mock()
+    summarizer.summarize.side_effect = lambda text, prompt: calls.append(prompt) or "ok"
+
+    SpeechNormalizer(summarizer, "prompt pl", "prompt en", chunk_size=40).normalize(
+        "Ustawienia są przechowywane w pliku.\n\nThe settings are stored in a file."
+    )
+
+    assert calls == ["prompt pl", "prompt en"]
+
+
+def test_english_prompt_is_never_used_when_it_is_missing():
+    calls = []
+    summarizer = Mock()
+    summarizer.summarize.side_effect = lambda text, prompt: calls.append(prompt) or "ok"
+
+    SpeechNormalizer(summarizer, "prompt pl").normalize("The settings are stored in a file.")
+
+    assert calls == ["prompt pl"]

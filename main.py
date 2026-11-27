@@ -295,7 +295,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     pre_summarize = env_get("TTS_PRE_SUMMARIZE", "false").lower() == "true"
 
     prepare_prompt = _load_prompt("prepare_speech.txt")
-    normalizer = SpeechNormalizer(summarizer, prepare_prompt)
+    normalizer = SpeechNormalizer(summarizer, prepare_prompt, _load_prompt("prepare_speech_en.txt"))
 
     speed_control = isinstance(tts_backend, (OmniVoiceLocalBackend, OmniVoiceBackend))
     speed_values = ("0.8", "0.9", "1.0", "1.1", "1.2", "1.5")
