@@ -32,15 +32,18 @@ class FakeCache:
         return path
 
 
-def _use_case(tmp_path, text=TEXT, cache=None, write_ok=True):
+def _use_case(tmp_path, text=TEXT, cache=None, write_ok=True, encoder=None):
     clipboard = Mock()
     clipboard.read_text.return_value = text
+    clipboard.read_file_paths.return_value = []
     clipboard.write_file_paths.return_value = write_ok
     tts = Mock()
     tts.generate.return_value = WAV
     notifier = Mock()
     output_dir = tmp_path / "out"
-    use_case = GenerateAudioFileUseCase(clipboard, tts, notifier, audio_cache=cache, output_dir=output_dir)
+    use_case = GenerateAudioFileUseCase(
+        clipboard, tts, notifier, audio_cache=cache, output_dir=output_dir, encoder=encoder,
+    )
     return use_case, clipboard, tts, notifier, output_dir
 
 
@@ -148,3 +151,77 @@ def test_default_output_dir_is_in_temp_dir():
 
     assert use_case._output_dir.name == "aitoys_audio"
     assert use_case._output_dir.parent == Path(tempfile.gettempdir())
+
+
+MARKDOWN = "# Title\n\nSome **bold** text with `code`.\n\n```python\nprint(1)\n```"
+
+
+def test_markdown_is_cleaned_before_speaking(tmp_path):
+    use_case, _, tts, _, output_dir = _use_case(tmp_path, text=MARKDOWN)
+
+    use_case.execute()
+
+    tts.generate.assert_called_once_with("Title.\nSome bold text with code.")
+    assert _only_file(output_dir).name.startswith("Title-Some-bold-text-with-code_")
+
+
+def test_markdown_file_in_clipboard_is_read(tmp_path):
+    (tmp_path / "notes.md").write_text("- one\n- two", encoding="utf-8")
+    use_case, clipboard, tts, _, _ = _use_case(tmp_path, text="the path alone")
+    clipboard.read_file_paths.return_value = [str(tmp_path / "notes.md")]
+
+    use_case.execute()
+
+    tts.generate.assert_called_once_with("one.\ntwo.")
+
+
+def test_text_with_nothing_to_speak_is_skipped(tmp_path):
+    use_case, clipboard, tts, notifier, output_dir = _use_case(tmp_path, text="```\nx = 1\n```")
+
+    use_case.execute()
+
+    tts.generate.assert_not_called()
+    clipboard.write_file_paths.assert_not_called()
+    notifier.update_status.assert_not_called()
+    assert not output_dir.exists()
+
+
+class FakeEncoder:
+    def encode(self, audio, _extension):
+        return b"ENC:" + audio, ".m4a"
+
+
+def test_encoder_converts_wav_before_saving_and_caching(tmp_path):
+    cache = FakeCache(tmp_path)
+    use_case, _, _, _, output_dir = _use_case(tmp_path, cache=cache, encoder=FakeEncoder())
+
+    use_case.execute()
+
+    path = _only_file(output_dir)
+    assert (path.suffix, path.read_bytes()) == (".m4a", b"ENC:RIFF-wav")
+    assert cache.files[TEXT].suffix == ".m4a"
+
+
+def test_cached_wav_from_playback_is_converted_for_the_file(tmp_path):
+    cache = FakeCache(tmp_path)
+    cache.put(TEXT, b"RIFF-wav", ".wav")
+    use_case, _, tts, _, output_dir = _use_case(tmp_path, cache=cache, encoder=FakeEncoder())
+
+    use_case.execute()
+
+    tts.generate.assert_not_called()
+    assert _only_file(output_dir).read_bytes() == b"ENC:RIFF-wav"
+
+
+def test_encoder_failure_leaves_clipboard_alone(tmp_path):
+    class Broken:
+        def encode(self, _audio, _extension):
+            raise RuntimeError("ffmpeg not found - install FFmpeg")
+
+    use_case, clipboard, _, notifier, output_dir = _use_case(tmp_path, encoder=Broken())
+
+    use_case.execute()
+
+    clipboard.write_file_paths.assert_not_called()
+    assert not output_dir.exists()
+    assert notifier.update_status.call_args.args[0] == "idle"

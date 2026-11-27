@@ -80,6 +80,7 @@ from src.infrastructure.ai.tts_engine import (
 )
 from src.infrastructure.system.audio_devices import AudioDeviceSettings
 from src.infrastructure.system.audio_recorder import AudioRecorder
+from src.infrastructure.system.audio_encoder import AudioEncoder
 from src.infrastructure.system.local_file_processor import LocalFileProcessor
 from src.infrastructure.system.os_clipboard import OsClipboard
 from src.infrastructure.system.web_scraper import ArticleScraper
@@ -412,6 +413,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     )
     audio_file_uc = GenerateAudioFileUseCase(
         clipboard=clipboard, tts=tts_engine, notifier=tray, audio_cache=tts_audio_cache,
+        encoder=AudioEncoder(env_get("TTS_AUDIO_FORMAT", "m4a")),
     )
     concat_uc = ConcatenateFilesUseCase(
         clipboard=clipboard,

@@ -37,8 +37,8 @@ class TTSAudioCache:
             if time.time() - ts >= self._TTL:
                 self._evict(key)
                 return None
-            path = self._CACHE_DIR / f"{key}.wav"
-            if not path.exists():
+            path = next(iter(self._CACHE_DIR.glob(f"{key}.*")), None)
+            if path is None:
                 del self._index[key]
                 self._save_index()
                 return None
@@ -59,9 +59,9 @@ class TTSAudioCache:
         ttl_timer.cancel(self._cleanup_timer)
 
     def _evict(self, key: str) -> None:
-        audio = self._CACHE_DIR / f"{key}.wav"
         try:
-            audio.unlink(missing_ok=True)
+            for audio in self._CACHE_DIR.glob(f"{key}.*"):
+                audio.unlink(missing_ok=True)
         except OSError:
             pass
         if key in self._index:

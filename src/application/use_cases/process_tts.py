@@ -3,6 +3,7 @@ from typing import Optional
 
 from src import log
 from src.application.services.tts_audio_cache import TTSAudioCache
+from src.infrastructure.system.speech_text import clipboard_text, to_speech_text
 from src.core.interfaces import (
     IAppNotifier,
     IClipboard,
@@ -57,8 +58,8 @@ class ProcessTTSUseCase:
                 self._is_active = False
 
     def _run(self) -> None:
-        original = self._clipboard.read_text()
-        if not original:
+        original = clipboard_text(self._clipboard)
+        if not original.strip():
             log.warn("Clipboard is empty")
             return
         text = self._prepare_text(original)
@@ -93,12 +94,16 @@ class ProcessTTSUseCase:
         self._tts.play_file(str(cached_path))
 
     def _prepare_text(self, original: str) -> Optional[str]:
+        text = to_speech_text(original)
+        if not text:
+            log.warn("Nothing to read aloud in this text")
+            return None
         if not (self._pre_summarize and self._tts_system_prompt):
-            return original
+            return text
 
-        log.tts(f"Summarizing for TTS ({len(original)} chars)...")
+        log.tts(f"Summarizing for TTS ({len(text)} chars)...")
         self._notifier.update_status("processing")
-        summarized = self._summarizer.summarize(original, self._tts_system_prompt)
+        summarized = self._summarizer.summarize(text, self._tts_system_prompt)
         if not summarized:
             log.warn("TTS summarization returned nothing")
             self._notifier.update_status("idle")

@@ -321,7 +321,9 @@ Listen to clipboard content through text-to-speech.
 2. Press `Ctrl+Win+Alt+A` - audio is generated (not played) and the clipboard now holds the file
 3. Paste it into Discord, Telegram, Teams etc. with `Ctrl+V`
 
-The file is named after the first words of the text (`To-jest-test_20261126-140312.wav`) and saved in `%TEMP%\aitoys_audio`.
+The file is named after the first words of the text (`To-jest-test_20261127-140312.m4a`) and saved in `%TEMP%\aitoys_audio`.
+
+**Audio format:** Files are encoded with FFmpeg to `m4a` (AAC 64k) by default - a fraction of the WAV size with no audible quality loss. Set `TTS_AUDIO_FORMAT` to `wav`, `flac` (lossless), `opus` or `mp3` to change it. Cached audio saved as WAV during playback is converted too. FFmpeg must be installed (see installation steps).
 
 **Configuration** (`.env` file, see the table below):
 ```
@@ -347,6 +349,8 @@ Backends:
 - `gemini` - Google Gemini TTS
 
 **Pre-summarize for TTS:** Set `TTS_PRE_SUMMARIZE=true` in `.env` to have the LLM summarize text before speaking - shorter, cleaner output for listening.
+
+**Markdown in clipboard:** If the clipboard holds Markdown (a `.md` file path, or text with Markdown syntax), it is rendered to plain sentences before speaking or saving - headings, lists, tables, links, code blocks and emoji never reach the TTS model.
 
 ### Summarize
 
@@ -391,6 +395,7 @@ Copy `.env.example` to `.env` and customize:
 | `GEMINI_API_KEY` | (empty) | Required by `gemini` TTS and `gemini` summarization |
 | `TTS_NUM_STEP` | `32` | OmniVoice diffusion steps: 16 fast, 32 quality (`omnivoice_local` and `omnivoice`) |
 | `TTS_SPEED` | (none) | Speech rate multiplier, e.g. `1.2` (`omnivoice_local` and `omnivoice`) |
+| `TTS_AUDIO_FORMAT` | `m4a` | Audio file format (`Ctrl+Win+Alt+A`): `m4a`, `wav`, `flac`, `opus`, `mp3`; requires FFmpeg |
 | `TTS_PRE_SUMMARIZE` | `false` | Summarize before speaking |
 | `SUMM_BACKEND` | `local` | Summarization backend: `local`, `openai`, `gemini` |
 | `SUMM_LOCAL_MODEL_REPO` | `unsloth/gemma-4-12b-it-GGUF` | `local`: HF repository of the GGUF model (downloaded to `$HF_HOME`) |

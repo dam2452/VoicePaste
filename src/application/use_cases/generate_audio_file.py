@@ -9,6 +9,8 @@ from typing import (
 
 from src import log
 from src.application.services.tts_audio_cache import TTSAudioCache
+from src.infrastructure.system.audio_encoder import AudioEncoder
+from src.infrastructure.system.speech_text import clipboard_text, to_speech_text
 from src.core.interfaces import (
     IAppNotifier,
     IClipboard,
@@ -31,23 +33,29 @@ class GenerateAudioFileUseCase:
         notifier: IAppNotifier,
         audio_cache: Optional[TTSAudioCache] = None,
         output_dir: Optional[Path] = None,
+        encoder: Optional[AudioEncoder] = None,
     ) -> None:
         self._clipboard = clipboard
         self._tts = tts
         self._notifier = notifier
         self._audio_cache = audio_cache
         self._output_dir = output_dir or Path(tempfile.gettempdir()) / 'aitoys_audio'
+        self._encoder = encoder
 
     def execute(self) -> None:
-        original = self._clipboard.read_text()
+        original = clipboard_text(self._clipboard)
         if not original.strip():
             log.warn("Clipboard is empty")
+            return
+        text = to_speech_text(original)
+        if not text:
+            log.warn("Nothing to read aloud in this text")
             return
 
         try:
             self._notifier.update_status("processing")
-            audio_bytes, ext = self._generate(original)
-            path = self._save(original, audio_bytes, ext)
+            audio_bytes, ext = self._generate(text)
+            path = self._save(text, audio_bytes, ext)
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"Audio file error: {e}")
             self._notifier.update_status("idle")
@@ -64,12 +72,15 @@ class GenerateAudioFileUseCase:
             cached = self._audio_cache.get(key)
             if cached is not None:
                 log.tts("Audio from cache")
-                return cached.read_bytes(), cached.suffix
+                return self._encode(cached.read_bytes(), cached.suffix)
         log.tts("Generating audio...")
-        audio_bytes, ext = self._tts.generate(key)
+        audio_bytes, ext = self._encode(*self._tts.generate(key))
         if self._audio_cache is not None:
             self._audio_cache.put(key, audio_bytes, ext)
         return audio_bytes, ext
+
+    def _encode(self, audio_bytes: bytes, ext: str) -> Tuple[bytes, str]:
+        return self._encoder.encode(audio_bytes, ext) if self._encoder else (audio_bytes, ext)
 
     def _save(self, text: str, audio_bytes: bytes, ext: str) -> Path:
         self._output_dir.mkdir(parents=True, exist_ok=True)
