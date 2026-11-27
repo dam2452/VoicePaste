@@ -14,6 +14,7 @@ Voice-to-text application with real-time transcription, TTS playback, and automa
 - **Read aloud (TTS)** - Press Ctrl+Win+Alt+L to listen to clipboard content, press again to stop
 - **Audio file from text** - Press Ctrl+Win+Alt+A to turn clipboard text into an audio file ready to paste into a chat
 - **Summarize** - Press Ctrl+Win+Alt+S to summarize clipboard content via LLM
+- **Prepare text for speech** - Press Ctrl+Win+Alt+T to turn clipboard Markdown into clean, phonetic text via the LLM (acronyms expanded, numbers spelled out) - the result goes back to the clipboard, then press Ctrl+Win+Alt+L to listen
 - **Batch processing** - Select and transcribe multiple files at once, each cached separately
 - **File Concatenator** - Press Ctrl+Win+Alt+K to concatenate source files for LLM context
 - **Real-time transcription** - Using OpenAI Whisper Turbo model
@@ -145,6 +146,7 @@ python main.py
 - Copy folder path → `Ctrl+Win+Alt+K` opens the folder dialog
 - Copy any text → press `Ctrl+Win+Alt+S` → summary in clipboard
 - Copy any text → press `Ctrl+Win+Alt+L` → listen to it, press `Ctrl+Win+Alt+L` again to stop
+- Copy Markdown text → press `Ctrl+Win+Alt+T` → speech-ready text in clipboard → press `Ctrl+Win+Alt+L` to listen
 - Copy any text → press `Ctrl+Win+Alt+A` → audio file in clipboard → paste it into any chat with `Ctrl+V`
 
 ## 🎯 Usage
@@ -341,6 +343,9 @@ The app ships with a cloned-voice library. Left-click the tray icon → Voice se
 Voices are stored in `%LOCALAPPDATA%\AIToys\voices` and survive restarts. The default selection is `arystoteles`
 (a low male Polish lector voice). `Auto` and every voice work for both `Ctrl+Win+Alt+L` and `Ctrl+Win+Alt+A`.
 
+**Speech speed:** The panel (tray → AIToys - open panel) has a *Speech speed* dropdown (0.8-1.5). The choice is
+saved in `~/.aitoys_settings.json` and applied live; `TTS_SPEED` in `.env` is the initial value.
+
 Backends:
 - `omnivoice_local` (default) - model runs in this app's process on your GPU, lazy-loaded on first use, unloaded from VRAM after 30 min idle. Requires the optional install above. Models download to `$HF_HOME` (default `~/.cache/huggingface`).
 - `omnivoice` - separate OmniVoice API server (e.g. `http://localhost:5959`)
@@ -351,6 +356,8 @@ Backends:
 **Pre-summarize for TTS:** Set `TTS_PRE_SUMMARIZE=true` in `.env` to have the LLM summarize text before speaking - shorter, cleaner output for listening.
 
 **Markdown in clipboard:** If the clipboard holds Markdown (a `.md` file path, or text with Markdown syntax), it is rendered to plain sentences before speaking or saving - headings, lists, tables, links, code blocks and emoji never reach the TTS model.
+
+**Prepare text for speech (`Ctrl+Win+Alt+T`):** Renders Markdown to plain text (deterministic, library-based - no LLM needed for that step) and then asks the summarization LLM (e.g. the local Gemma) to rewrite the text into a form that reads well aloud: acronyms and abbreviations expanded, numbers and units spelled out, hard names written phonetically, list items turned into full sentences. The result replaces the clipboard content (cached for 7 days, keyed by the original text), so the next press of `Ctrl+Win+Alt+L` speaks the prepared text. Texts longer than one LLM context are processed in chunks. If the LLM fails, the Markdown-cleaned text is kept and a warning is logged.
 
 ### Summarize
 

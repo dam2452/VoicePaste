@@ -46,8 +46,11 @@ from src.application.services.model_manager import (
     ModelManager,
 )
 from src.application.services.tts_audio_cache import TTSAudioCache
+from src.application.services.speech_normalizer import SpeechNormalizer
+from src.application.services.speech_text_cache import SpeechTextCache
 from src.application.use_cases.concatenate_files import ConcatenateFilesUseCase
 from src.application.use_cases.generate_audio_file import GenerateAudioFileUseCase
+from src.application.use_cases.prepare_speech_text import PrepareSpeechTextUseCase
 from src.application.use_cases.process_tts import ProcessTTSUseCase
 from src.application.use_cases.record_voice import RecordVoiceUseCase
 from src.application.use_cases.scrape_article import ScrapeArticleUseCase
@@ -81,6 +84,7 @@ from src.infrastructure.ai.tts_engine import (
 from src.infrastructure.system.audio_devices import AudioDeviceSettings
 from src.infrastructure.system.audio_recorder import AudioRecorder
 from src.infrastructure.system.audio_encoder import AudioEncoder
+from src.infrastructure.system import app_settings
 from src.infrastructure.system.local_file_processor import LocalFileProcessor
 from src.infrastructure.system.os_clipboard import OsClipboard
 from src.infrastructure.system.web_scraper import ArticleScraper
@@ -276,6 +280,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     tts_engine.set_backend(tts_backend)
     tts_engine.set_device(audio_devices.index("output"))
     tts_audio_cache = TTSAudioCache()
+    speech_text_cache = SpeechTextCache()
 
     summarizer = Summarizer()
     summarizer_backend, local_llm, lm_studio = _build_summarizer_backend()
@@ -289,6 +294,29 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     tts_summarize_prompt = f"{base_prompt}\n\n{tts_extra}" if tts_extra else base_prompt
     pre_summarize = env_get("TTS_PRE_SUMMARIZE", "false").lower() == "true"
 
+    prepare_prompt = _load_prompt("prepare_speech.txt")
+    normalizer = SpeechNormalizer(summarizer, prepare_prompt)
+    prepare_uc = PrepareSpeechTextUseCase(
+        clipboard=clipboard, normalizer=normalizer, notifier=tray, cache=speech_text_cache,
+    )
+
+    _SPEED_VALUES = ["0.8", "0.9", "1.0", "1.1", "1.2", "1.5"]
+
+    def _current_speed() -> str:
+        speed = app_settings.get("tts_speed")
+        if speed is None:
+            speed = env_get("TTS_SPEED", "")
+        return str(float(speed)) if speed else "1.0"
+
+    def _set_speed(value: str) -> None:
+        speed = float(value)
+        app_settings.set_value("tts_speed", speed)
+        tts_backend.set_speed(speed)
+        log.model(f"TTS speed: [bold]{value}[/bold]")
+
+    if app_settings.get("tts_speed") is not None:
+        tts_backend.set_speed(float(app_settings.get("tts_speed")))
+
     concat_session = ConcatenatorSession(
         on_complete=clipboard.write_text,
         on_status=log.info,
@@ -300,6 +328,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         log.info("Shutting down...")
         cache.shutdown()
         tts_audio_cache.shutdown()
+        speech_text_cache.shutdown()
         hotkeys.stop()
         tts_engine.shutdown()
         transcriber.shutdown()
@@ -343,6 +372,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         selects=lambda: [
             _audio_row("input", "Microphone", recorder.set_device),
             _audio_row("output", "Speakers", tts_engine.set_device),
+            *([SelectRow("Speech speed", _SPEED_VALUES, _current_speed(), _set_speed)] if voice_controls else []),
         ],
         voice=voice_controls,
     )
@@ -378,6 +408,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         on_tts=lambda: threading.Thread(target=tts_uc.toggle, daemon=True).start(),
         on_audio_file=lambda: threading.Thread(target=audio_file_uc.execute, daemon=True).start(),
         on_summarize=lambda: threading.Thread(target=summarize_uc.execute, daemon=True).start(),
+        on_prepare_speech=lambda: threading.Thread(target=prepare_uc.execute, daemon=True).start(),
     )
 
     voice_uc = RecordVoiceUseCase(
@@ -429,6 +460,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         ('tts', tts_uc.toggle),
         ('summarize', summarize_uc.execute),
         ('audio_file', audio_file_uc.execute),
+        ('prepare_speech', prepare_uc.execute),
     ):
         for modifiers, letter in bindings(action):
             hotkeys.bind(letter, callback, modifiers)

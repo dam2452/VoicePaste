@@ -41,6 +41,7 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
         on_tts: Callable = None,
         on_audio_file: Callable = None,
         on_summarize: Callable = None,
+        on_prepare_speech: Callable = None,
         on_open_app: Callable = None,
         models: Sequence[ManagedModel] = (),
         model_state: Callable[[str], str] = None,
@@ -64,6 +65,7 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
         self.on_tts = on_tts
         self.on_audio_file = on_audio_file
         self.on_summarize = on_summarize
+        self.on_prepare_speech = on_prepare_speech
         self.on_open_app = on_open_app
         self.models = list(models)
         self.model_state = model_state
@@ -187,6 +189,7 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
             group(
                 "Speech",
                 item("Read clipboard aloud", self._tts_action, label("tts"), bool(self.on_tts)),
+                item("Prepare clipboard text for speech", self._prepare_speech_action, label("prepare_speech"), bool(self.on_prepare_speech)),
                 item("Clipboard as audio file", self._audio_file_action, label("audio_file"), bool(self.on_audio_file)),
                 *([self._voice_menu()] if self.voices else []),
             ),
@@ -315,6 +318,10 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
     def _summarize_action(self, _=None):
         if self.on_summarize:
             self.on_summarize()
+
+    def _prepare_speech_action(self, _=None):
+        if self.on_prepare_speech:
+            self.on_prepare_speech()
 
     def _show_history_action(self, _=None):
         if self.on_show_history:

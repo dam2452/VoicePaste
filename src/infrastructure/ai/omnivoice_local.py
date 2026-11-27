@@ -53,6 +53,9 @@ class OmniVoiceLocalBackend:
         self._library.select(name)
         log.model(f"TTS voice: [bold]{name or 'auto'}[/bold]")
 
+    def set_speed(self, speed: Optional[float]) -> None:
+        self._speed = speed
+
     def create_voice(self, name: str, audio_path: str, ref_text: str = "") -> str:
         with self._lock:
             model = self._model
