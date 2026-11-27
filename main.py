@@ -175,6 +175,7 @@ def _build_summarizer_backend():
             api_url=lm_api_url,
             api_key=env_get("SUMM_API_KEY", ""),
             model=env_get("SUMM_MODEL", ""),
+            timeout=int(env_get("SUMM_TIMEOUT", "600")),
         )
     if backend != "openai":
         return FallbackSummarizerBackend(primary, lambda: local_llm), local_llm, None
