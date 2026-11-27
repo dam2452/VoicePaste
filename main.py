@@ -279,7 +279,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     tts_engine = TTSEngine()
     tts_engine.set_backend(tts_backend)
     tts_engine.set_device(audio_devices.index("output"))
-    tts_audio_cache = TTSAudioCache()
+    tts_audio_cache = TTSAudioCache(profile=tts_backend.cache_profile)
     speech_text_cache = SpeechTextCache()
 
     summarizer = Summarizer()
@@ -296,26 +296,23 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
 
     prepare_prompt = _load_prompt("prepare_speech.txt")
     normalizer = SpeechNormalizer(summarizer, prepare_prompt)
-    prepare_uc = PrepareSpeechTextUseCase(
-        clipboard=clipboard, normalizer=normalizer, notifier=tray, cache=speech_text_cache,
-    )
 
-    _SPEED_VALUES = ["0.8", "0.9", "1.0", "1.1", "1.2", "1.5"]
+    speed_control = isinstance(tts_backend, (OmniVoiceLocalBackend, OmniVoiceBackend))
+    speed_values = ("0.8", "0.9", "1.0", "1.1", "1.2", "1.5")
 
     def _current_speed() -> str:
-        speed = app_settings.get("tts_speed")
-        if speed is None:
-            speed = env_get("TTS_SPEED", "")
-        return str(float(speed)) if speed else "1.0"
+        speed = app_settings.get("tts_speed", env_get("TTS_SPEED", ""))
+        return str(float(speed)) if speed else speed_values[2]
 
     def _set_speed(value: str) -> None:
-        speed = float(value)
-        app_settings.set_value("tts_speed", speed)
-        tts_backend.set_speed(speed)
+        tts_backend.set_speed(float(value))
+        app_settings.set_value("tts_speed", float(value))
         log.model(f"TTS speed: [bold]{value}[/bold]")
+        tray.refresh_menu()
 
-    if app_settings.get("tts_speed") is not None:
-        tts_backend.set_speed(float(app_settings.get("tts_speed")))
+    saved_speed = app_settings.get("tts_speed")
+    if speed_control and saved_speed is not None:
+        tts_backend.set_speed(float(saved_speed))
 
     concat_session = ConcatenatorSession(
         on_complete=clipboard.write_text,
@@ -372,7 +369,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         selects=lambda: [
             _audio_row("input", "Microphone", recorder.set_device),
             _audio_row("output", "Speakers", tts_engine.set_device),
-            *([SelectRow("Speech speed", _SPEED_VALUES, _current_speed(), _set_speed)] if voice_controls else []),
+            *([SelectRow("Speech speed", list(speed_values), _current_speed(), _set_speed)] if speed_control else []),
         ],
         voice=voice_controls,
     )
@@ -386,6 +383,9 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         voices=voice_controls.names if voice_controls else None,
         get_voice=voice_controls.current if voice_controls else None,
         on_select_voice=voice_controls.select if voice_controls else None,
+        speeds=speed_values if speed_control else (),
+        get_speed=_current_speed if speed_control else None,
+        on_set_speed=_set_speed if speed_control else None,
         on_toggle_recording=None,
         on_toggle_keep_model=lambda: _toggle_keep_model(transcriber, tray),
         get_model_status=transcriber.get_model_status,
@@ -441,6 +441,9 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     )
     summarize_uc = SummarizeClipboardUseCase(
         clipboard=clipboard, summarizer=summarizer, notifier=tray,
+    )
+    prepare_uc = PrepareSpeechTextUseCase(
+        clipboard=clipboard, normalizer=normalizer, notifier=tray, cache=speech_text_cache,
     )
     audio_file_uc = GenerateAudioFileUseCase(
         clipboard=clipboard, tts=tts_engine, notifier=tray, audio_cache=tts_audio_cache,

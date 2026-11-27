@@ -1,32 +1,36 @@
 import json
+import os
 from pathlib import Path
+from tempfile import gettempdir
 from threading import Lock
 from typing import (
     Any,
     Optional,
 )
 
-_FILE = Path.home() / ".aitoys_settings.json"
 _LOCK = Lock()
+
+
+def _file() -> Path:
+    base = os.environ.get("LOCALAPPDATA") or gettempdir()
+    return Path(base) / "AIToys" / "settings.json"
 
 
 def get(key: str, default: Optional[Any] = None) -> Optional[Any]:
     with _LOCK:
         try:
-            return json.loads(_FILE.read_text(encoding="utf-8")).get(key, default)
+            return json.loads(_file().read_text(encoding="utf-8")).get(key, default)
         except (OSError, ValueError):
             return default
 
 
-def set_value(key: str, value) -> None:
+def set_value(key: str, value: Any) -> None:
     with _LOCK:
+        path = _file()
         try:
-            data = json.loads(_FILE.read_text(encoding="utf-8")) if _FILE.exists() else {}
+            data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         except (OSError, ValueError):
             data = {}
         data[key] = value
-        try:
-            _FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        except OSError as e:
-            from src import log  # pylint: disable=import-outside-toplevel
-            log.error(f"Failed to save settings: {e}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -8,6 +8,7 @@ from src.application.use_cases.generate_audio_file import (
     GenerateAudioFileUseCase,
     _slug,
 )
+from src.application.use_cases.process_tts import ProcessTTSUseCase
 
 TEXT = "To jest test! lokalnej syntezy\nmowy."
 WAV = (b"RIFF-wav", ".wav")
@@ -172,7 +173,7 @@ def test_markdown_file_in_clipboard_is_read(tmp_path):
 
     use_case.execute()
 
-    tts.generate.assert_called_once_with("one.\ntwo.")
+    tts.generate.assert_called_once_with("one. two.")
 
 
 def test_text_with_nothing_to_speak_is_skipped(tmp_path):
@@ -191,7 +192,7 @@ class FakeEncoder:
         return b"ENC:" + audio, ".m4a"
 
 
-def test_encoder_converts_wav_before_saving_and_caching(tmp_path):
+def test_encoder_converts_wav_before_saving_but_cache_keeps_the_original(tmp_path):
     cache = FakeCache(tmp_path)
     use_case, _, _, _, output_dir = _use_case(tmp_path, cache=cache, encoder=FakeEncoder())
 
@@ -199,7 +200,7 @@ def test_encoder_converts_wav_before_saving_and_caching(tmp_path):
 
     path = _only_file(output_dir)
     assert (path.suffix, path.read_bytes()) == (".m4a", b"ENC:RIFF-wav")
-    assert cache.files[TEXT].suffix == ".m4a"
+    assert (cache.files[TEXT].suffix, cache.files[TEXT].read_bytes()) == (".wav", b"RIFF-wav")
 
 
 def test_cached_wav_from_playback_is_converted_for_the_file(tmp_path):
@@ -211,6 +212,25 @@ def test_cached_wav_from_playback_is_converted_for_the_file(tmp_path):
 
     tts.generate.assert_not_called()
     assert _only_file(output_dir).read_bytes() == b"ENC:RIFF-wav"
+
+
+def test_cached_audio_from_the_audio_file_action_plays_back_unchanged(tmp_path):
+    cache = FakeCache(tmp_path)
+    use_case, _, _, _, _ = _use_case(tmp_path, cache=cache, encoder=FakeEncoder())
+    use_case.execute()
+    clipboard = Mock()
+    clipboard.read_text.return_value = TEXT
+    clipboard.read_file_paths.return_value = []
+    tts, notifier = Mock(), Mock()
+    tts.is_speaking = False
+    tts.generate.return_value = WAV
+    playback = ProcessTTSUseCase(clipboard=clipboard, tts=tts, notifier=notifier, summarizer=Mock(), audio_cache=cache)
+
+    playback.toggle()
+
+    tts.generate.assert_not_called()
+    tts.play_file.assert_called_once_with(str(cache.files[TEXT]))
+    assert cache.files[TEXT].read_bytes() == b"RIFF-wav"
 
 
 def test_encoder_failure_leaves_clipboard_alone(tmp_path):

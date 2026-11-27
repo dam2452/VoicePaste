@@ -14,7 +14,7 @@ Voice-to-text application with real-time transcription, TTS playback, and automa
 - **Read aloud (TTS)** - Press Ctrl+Win+Alt+L to listen to clipboard content, press again to stop
 - **Audio file from text** - Press Ctrl+Win+Alt+A to turn clipboard text into an audio file ready to paste into a chat
 - **Summarize** - Press Ctrl+Win+Alt+S to summarize clipboard content via LLM
-- **Prepare text for speech** - Press Ctrl+Win+Alt+T to turn clipboard Markdown into clean, phonetic text via the LLM (acronyms expanded, numbers spelled out) - the result goes back to the clipboard, then press Ctrl+Win+Alt+L to listen
+- **Prepare text for speech** - Press Ctrl+Win+Alt+T to turn clipboard Markdown into text that reads well aloud (numbers, dates, amounts and abbreviations spelled out by the LLM) - the result goes back to the clipboard, then press Ctrl+Win+Alt+L to listen
 - **Batch processing** - Select and transcribe multiple files at once, each cached separately
 - **File Concatenator** - Press Ctrl+Win+Alt+K to concatenate source files for LLM context
 - **Real-time transcription** - Using OpenAI Whisper Turbo model
@@ -211,8 +211,8 @@ HOTKEY_PREFIX=Ctrl+Win+Shift+
 HOTKEY_VOICE=Ctrl+Alt+V
 ```
 
-Zmienną `HOTKEY_<AKCJA>` można nadpisać każdą akcję: `VOICE`, `YOUTUBE`, `FILE`, `CONCAT`, `TTS`,
-`TTS_SUMMARIZE`, `SUMMARIZE`, `AUDIO_FILE`, `TRANSCRIBE`.
+Zmienną `HOTKEY_<AKCJA>` można nadpisać każdą akcję: `VOICE`, `TRANSCRIBE`, `CONCAT`, `TTS`, `SUMMARIZE`,
+`AUDIO_FILE`, `PREPARE_SPEECH`.
 
 ### 🚪 Exit
 - Press `Ctrl+C` in terminal
@@ -343,8 +343,8 @@ The app ships with a cloned-voice library. Left-click the tray icon → Voice se
 Voices are stored in `%LOCALAPPDATA%\AIToys\voices` and survive restarts. The default selection is `arystoteles`
 (a low male Polish lector voice). `Auto` and every voice work for both `Ctrl+Win+Alt+L` and `Ctrl+Win+Alt+A`.
 
-**Speech speed:** The panel (tray → AIToys - open panel) has a *Speech speed* dropdown (0.8-1.5). The choice is
-saved in `~/.aitoys_settings.json` and applied live; `TTS_SPEED` in `.env` is the initial value.
+**Speech speed:** Tray menu → Speech → *Speech speed* (0.8x-1.5x), also in the panel. The choice is saved in
+`%LOCALAPPDATA%\AIToys\settings.json` and applied live; `TTS_SPEED` in `.env` is the initial value.
 
 Backends:
 - `omnivoice_local` (default) - model runs in this app's process on your GPU, lazy-loaded on first use, unloaded from VRAM after 30 min idle. Requires the optional install above. Models download to `$HF_HOME` (default `~/.cache/huggingface`).
@@ -355,9 +355,9 @@ Backends:
 
 **Pre-summarize for TTS:** Set `TTS_PRE_SUMMARIZE=true` in `.env` to have the LLM summarize text before speaking - shorter, cleaner output for listening.
 
-**Markdown in clipboard:** If the clipboard holds Markdown (a `.md` file path, or text with Markdown syntax), it is rendered to plain sentences before speaking or saving - headings, lists, tables, links, code blocks and emoji never reach the TTS model.
+**Markdown in clipboard:** If the clipboard holds Markdown (a `.md` file path, or text with Markdown syntax), it is rendered to plain sentences before speaking or saving - headings, lists, tables, links, code blocks and emoji never reach the TTS model. List items are read as sentences in one breath and table rows as `Column: value` sentences, because short lines one under another make the voice stumble.
 
-**Prepare text for speech (`Ctrl+Win+Alt+T`):** Renders Markdown to plain text (deterministic, library-based - no LLM needed for that step) and then asks the summarization LLM (e.g. the local Gemma) to rewrite the text into a form that reads well aloud: acronyms and abbreviations expanded, numbers and units spelled out, hard names written phonetically, list items turned into full sentences. The result replaces the clipboard content (cached for 7 days, keyed by the original text), so the next press of `Ctrl+Win+Alt+L` speaks the prepared text. Texts longer than one LLM context are processed in chunks. If the LLM fails, the Markdown-cleaned text is kept and a warning is logged.
+**Prepare text for speech (`Ctrl+Win+Alt+T`):** Renders Markdown to plain text (deterministic, library-based - no LLM needed for that step) and then asks the summarization LLM (`SUMM_BACKEND`, e.g. the local Gemma) to rewrite the text into a form that reads well aloud: abbreviations expanded, numbers, dates, amounts and units spelled out, URLs dropped, list items turned into full sentences. Acronyms and names stay as written. The result replaces the clipboard content (cached for 7 days, keyed by the original text), so the next press of `Ctrl+Win+Alt+L` speaks the prepared text. Long texts are processed in chunks of about 6000 characters. If the LLM fails, the Markdown-cleaned text is used instead and a warning is logged.
 
 ### Summarize
 

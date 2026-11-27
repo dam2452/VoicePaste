@@ -3,7 +3,7 @@ from unittest.mock import Mock
 from src.application.use_cases.prepare_speech_text import PrepareSpeechTextUseCase
 
 MARKDOWN = "# Title\n\n- **point one** `code`\n- point two"
-CLEAN = "Title.\npoint one code.\npoint two."
+CLEAN = "Title.\npoint one code. point two."
 
 
 class FakeCache:
@@ -53,27 +53,32 @@ def test_result_is_cached_by_original_clipboard_text():
 
     normalizer.normalize.assert_not_called()
     clipboard.write_text.assert_called_once_with("prepared")
+    assert [call.args[0] for call in _notifier.update_status.call_args_list] == ["idle"]
 
 
-def test_llm_failure_keeps_markdown_cleaned_text():
+def test_llm_failure_gives_markdown_cleaned_text_and_is_not_cached():
     normalizer = Mock()
     normalizer.normalize.side_effect = RuntimeError("model not loaded")
-    use_case, clipboard, notifier = _use_case(MARKDOWN, normalizer=normalizer)
+    cache = FakeCache()
+    use_case, clipboard, notifier = _use_case(MARKDOWN, normalizer=normalizer, cache=cache)
 
     use_case.execute()
 
     clipboard.write_text.assert_called_once_with(CLEAN)
-    assert notifier.update_status.call_args.args[0] == "idle"
+    assert not cache.entries
+    assert [c.args[0] for c in notifier.update_status.call_args_list] == ["processing", "idle"]
 
 
-def test_empty_llm_answer_keeps_markdown_cleaned_text():
+def test_empty_llm_answer_is_not_cached():
     normalizer = Mock()
     normalizer.normalize.return_value = "  "
-    use_case, clipboard, _notifier = _use_case(MARKDOWN, normalizer=normalizer)
+    cache = FakeCache()
+    use_case, clipboard, _notifier = _use_case(MARKDOWN, normalizer=normalizer, cache=cache)
 
     use_case.execute()
 
     clipboard.write_text.assert_called_once_with(CLEAN)
+    assert not cache.entries
 
 
 def test_empty_clipboard_does_nothing():

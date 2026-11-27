@@ -60,20 +60,13 @@ EXPECTED = "\n".join([
     "Weekly report.",
     "This is bold, italic and a link to docs. A hard wrapped line inside one paragraph.",
     "Lists.",
-    "first item with TTS_NUM_STEP=16.",
-    "second item.",
-    "todo.",
-    "done.",
-    "step one.",
-    "step two.",
+    "first item with TTS_NUM_STEP=16. second item. todo. done.",
+    "step one. step two.",
     "A quote.",
-    "Month, Value.",
-    "Jan, 100.",
-    "Feb, 200.",
+    "Month: Jan, Value: 100. Month: Feb, Value: 200.",
     "Inline a<b, a raw < sign, & entity and.",
     "Last struck through line with a note.",
-    "HTML block.",
-    "second line.",
+    "HTML block. second line.",
 ])
 
 
@@ -86,7 +79,7 @@ def test_markdown_becomes_clean_sentences():
     ("a * b", "a * b."),
     ("snake_case_name stays", "snake_case_name stays."),
     ("Value: <b>5</b> &amp; more", "Value: 5 & more."),
-    ("Line one<br>line two", "Line one.\nline two."),
+    ("Line one<br>line two", "Line one. line two."),
     ("A [text][ref] alone\n\n[ref]: https://x.y", "A text alone."),
     ("Heading #", "Heading #."),
     ("Was 5 < 6 and 7 > 3.", "Was 5 < 6 and 7 > 3."),
@@ -147,6 +140,46 @@ def test_emoji_and_symbols_have_no_spoken_form():
 
 def test_plain_text_emoji_are_removed_too():
     assert to_speech_text("Great job 👍 done") == "Great job done"
+
+
+@pytest.mark.parametrize("text", ["🩷", "‼", "™", "©", "®", "\U0001fae0", "⌨", "⌘", "⏎"])
+def test_every_symbol_class_is_removed(text):
+    assert to_speech_text(f" przed {text} po") == "przed po"
+
+
+def test_labels_ending_with_a_colon_get_no_period():
+    text = "## ⌨ Skróty\n\n**Windows:**\n\nNVIDIA GPU\n\n**Linux:**\n\nffmpeg"
+
+    assert markdown_to_text(text) == "Skróty.\nWindows:\nNVIDIA GPU.\nLinux:\nffmpeg."
+
+
+@pytest.mark.parametrize("bullet", ["•", "‣", "▪", "·", "◦", "●"])
+def test_bullet_lists_become_sentences_read_in_one_breath(bullet):
+    text = f"{bullet} pierwszy punkt\n{bullet} drugi punkt\n{bullet} trzeci punkt"
+
+    assert to_speech_text(text) == "pierwszy punkt. drugi punkt. trzeci punkt."
+
+
+def test_list_items_and_table_rows_never_end_up_as_short_lines():
+    text = "# Tytuł\n\n- jeden\n- dwa\n\n1. trzy\n\n| Kolumna | Wartość |\n|---|---|\n| A | 1 |\n\nPo liście."
+
+    rendered = to_speech_text(text)
+
+    assert rendered == "Tytuł.\njeden. dwa.\ntrzy.\nKolumna: A, Wartość: 1.\nPo liście."
+    assert all(len(line) > 3 for line in rendered.split("\n"))
+
+
+def test_nested_and_empty_list_items():
+    assert to_speech_text("- owoc\n  - jabłko\n  - gruszka\n- \n- warzywo") == (
+        "owoc. jabłko. gruszka. warzywo."
+    )
+    assert to_speech_text("- **Gotowe.**\n- [x] zrobione") == "Gotowe. zrobione."
+
+
+def test_line_ending_with_a_closing_quote_gets_no_extra_period():
+    text = '# Tytuł\n\nHe said "stop."\n\n(item three)\n\n„Koniec.”'
+
+    assert markdown_to_text(text) == 'Tytuł.\nHe said "stop."\n(item three).\n„Koniec.”'
 
 
 def test_windows_line_endings_and_markdown():

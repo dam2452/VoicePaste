@@ -55,7 +55,7 @@ class GenerateAudioFileUseCase:
         try:
             self._notifier.update_status("processing")
             audio_bytes, ext = self._generate(text)
-            path = self._save(text, audio_bytes, ext)
+            path = self._save(text, *self._encode(audio_bytes, ext))
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"Audio file error: {e}")
             self._notifier.update_status("idle")
@@ -72,9 +72,9 @@ class GenerateAudioFileUseCase:
             cached = self._audio_cache.get(key)
             if cached is not None:
                 log.tts("Audio from cache")
-                return self._encode(cached.read_bytes(), cached.suffix)
+                return cached.read_bytes(), cached.suffix
         log.tts("Generating audio...")
-        audio_bytes, ext = self._encode(*self._tts.generate(key))
+        audio_bytes, ext = self._tts.generate(key)
         if self._audio_cache is not None:
             self._audio_cache.put(key, audio_bytes, ext)
         return audio_bytes, ext

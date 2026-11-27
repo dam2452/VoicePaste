@@ -49,6 +49,9 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
         voices: Callable = None,
         get_voice: Callable = None,
         on_select_voice: Callable = None,
+        speeds: Sequence[str] = (),
+        get_speed: Callable[[], str] = None,
+        on_set_speed: Callable[[str], None] = None,
     ):
         self.on_quit = on_quit
         self.on_toggle_recording = on_toggle_recording
@@ -73,6 +76,9 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
         self.voices = voices
         self.get_voice = get_voice
         self.on_select_voice = on_select_voice
+        self.speeds = list(speeds)
+        self.get_speed = get_speed
+        self.on_set_speed = on_set_speed
         self.icon = None
         self.status = "idle"
         self.thread = None
@@ -192,6 +198,7 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                 item("Prepare clipboard text for speech", self._prepare_speech_action, label("prepare_speech"), bool(self.on_prepare_speech)),
                 item("Clipboard as audio file", self._audio_file_action, label("audio_file"), bool(self.on_audio_file)),
                 *([self._voice_menu()] if self.voices else []),
+                *([self._speed_menu()] if self.speeds else []),
             ),
             pystray.Menu.SEPARATOR,
             *([group("Models", *[self._model_item(model) for model in self.models])] if self.models else []),
@@ -266,6 +273,20 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                 checked=lambda _, v=value: (self.get_voice() or None) == v,
             ))
         return pystray.MenuItem("Voice", pystray.Menu(*items))
+
+    def _speed_menu(self) -> "pystray.MenuItem":
+        def pick(value):
+            return lambda: (self.on_set_speed(value), self.refresh_menu())
+
+        return pystray.MenuItem(
+            "Speech speed",
+            pystray.Menu(*[
+                pystray.MenuItem(
+                    f"{value}x", pick(value), radio=True, checked=lambda _, v=value: self.get_speed() == v,
+                )
+                for value in self.speeds
+            ]),
+        )
 
     def refresh_menu(self) -> None:
         if self.icon:

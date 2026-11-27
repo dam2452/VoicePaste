@@ -56,6 +56,9 @@ class OmniVoiceLocalBackend:
     def set_speed(self, speed: Optional[float]) -> None:
         self._speed = speed
 
+    def cache_profile(self) -> str:
+        return f"speed={self._speed}|voice={self._library.selected()}"
+
     def create_voice(self, name: str, audio_path: str, ref_text: str = "") -> str:
         with self._lock:
             model = self._model

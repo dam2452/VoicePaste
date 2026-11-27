@@ -48,17 +48,13 @@ class PrepareSpeechTextUseCase:
             log.warn("Nothing to read aloud in this text")
             return None
         self._notifier.update_status("processing")
-        prepared = self._prepare(base)
-        self._cache.put(original, prepared)
-        return prepared
-
-    def _prepare(self, base: str) -> str:
         try:
             prepared = self._normalizer.normalize(base)
         except Exception as e:  # pylint: disable=broad-exception-caught
-            log.warn(f"LLM normalization failed ({e}) - keeping the Markdown-cleaned text")
+            log.warn(f"LLM text preparation failed ({e}) - using the Markdown-cleaned text")
             return base
         if not prepared.strip():
-            log.warn("LLM returned nothing - keeping the Markdown-cleaned text")
+            log.warn("LLM returned nothing - using the Markdown-cleaned text")
             return base
+        self._cache.put(original, prepared)
         return prepared

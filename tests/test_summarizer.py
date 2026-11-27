@@ -129,8 +129,33 @@ def test_fallback_is_built_once_and_reused(monkeypatch):
 
     assert len(built) == 1
     assert local.calls == ["a", "b"]
-    assert len(shown) == 2
+    assert len(shown) == 1
     assert "no connection" in shown[0] and "local model" in shown[0]
+
+
+def test_failing_api_is_not_retried_for_every_part_of_a_long_text():
+    primary, local = _Backend(error=requests.Timeout("read timed out")), _Backend("local summary")
+    backend, _built = _fallback(primary, local)
+
+    assert [backend.summarize(part, "prompt") for part in "abcd"] == ["local summary"] * 4
+    assert primary.calls == ["a"]
+
+
+def test_api_is_tried_again_after_the_cooldown(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(sm.time, "time", lambda: clock[0])
+    primary, local = _Backend(error=requests.ConnectionError("down")), _Backend("local summary")
+    backend, _built = _fallback(primary, local)
+
+    backend.summarize("a", "prompt")
+    clock[0] += 299
+    backend.summarize("b", "prompt")
+    primary.error = None
+    clock[0] += 2
+    assert backend.summarize("c", "prompt") == "summary"
+
+    assert primary.calls == ["a", "c"]
+    assert local.calls == ["a", "b"]
 
 
 def test_local_model_failure_is_reported():

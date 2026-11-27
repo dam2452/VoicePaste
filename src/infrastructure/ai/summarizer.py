@@ -2,6 +2,7 @@ from abc import (
     ABC,
     abstractmethod,
 )
+import time
 from typing import (
     Callable,
     Optional,
@@ -12,6 +13,7 @@ import requests
 from src import log
 from src.infrastructure.ai.gemini_client import generate as gemini_generate
 
+_PRIMARY_RETRY_AFTER = 300
 
 class SummarizerBackend(ABC):
     @abstractmethod
@@ -59,8 +61,12 @@ class FallbackSummarizerBackend(SummarizerBackend):
         self._build_fallback = build_fallback
         self._prepare = prepare
         self._fallback: Optional[SummarizerBackend] = None
+        self._primary_skipped_until = 0.0
 
     def summarize(self, text: str, system_prompt: str) -> str:
+        if time.time() < self._primary_skipped_until:
+            log.info("Summarization API skipped after a recent failure - using the local model")
+            return self._summarize_locally(text, system_prompt)
         try:
             return self._primary.summarize(text, system_prompt)
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -70,7 +76,11 @@ class FallbackSummarizerBackend(SummarizerBackend):
                 return self._primary.summarize(text, system_prompt)
             except Exception as exc:  # pylint: disable=broad-exception-caught
                 reason = _short_reason(exc)
+        self._primary_skipped_until = time.time() + _PRIMARY_RETRY_AFTER
         log.warn(f"Summarization API unavailable ({reason}) - using the local model")
+        return self._summarize_locally(text, system_prompt)
+
+    def _summarize_locally(self, text: str, system_prompt: str) -> str:
         if self._fallback is None:
             self._fallback = self._build_fallback()
         return self._fallback.summarize(text, system_prompt)

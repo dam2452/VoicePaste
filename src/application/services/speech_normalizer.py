@@ -1,3 +1,4 @@
+import re
 from typing import (
     List,
 )
@@ -5,6 +6,7 @@ from typing import (
 from src import log
 
 _CHUNK_SIZE = 6000
+_SENTENCE_GAP = re.compile(r"(?<=[.!?…])\s+")
 
 
 class SpeechNormalizer:
@@ -16,7 +18,7 @@ class SpeechNormalizer:
     def normalize(self, text: str) -> str:
         chunks = self._chunks(text, self._chunk_size)
         if len(chunks) > 1:
-            log.info(f"Normalizing in [cyan]{len(chunks)}[/cyan] chunks...")
+            log.info(f"Preparing in [cyan]{len(chunks)}[/cyan] chunks...")
         parts = []
         for index, chunk in enumerate(chunks, 1):
             if len(chunks) > 1:
@@ -24,17 +26,27 @@ class SpeechNormalizer:
             parts.append(self._summarizer.summarize(chunk, self._system_prompt))
         return "\n\n".join(part.strip() for part in parts if part.strip())
 
-    @staticmethod
-    def _chunks(text: str, size: int) -> List[str]:
-        chunks: List[str] = []
-        current = ""
+    @classmethod
+    def _chunks(cls, text: str, size: int) -> List[str]:
+        pieces: List[str] = []
         for paragraph in text.split("\n\n"):
-            candidate = f"{current}\n\n{paragraph}" if current else paragraph
-            if len(candidate) <= size or not current:
-                current = candidate
-                continue
-            chunks.append(current)
-            current = paragraph
-        if current:
-            chunks.append(current)
+            pieces.extend(cls._split(paragraph, size) if len(paragraph) > size else [paragraph])
+        return cls._join(pieces, size, "\n\n")
+
+    @classmethod
+    def _split(cls, paragraph: str, size: int) -> List[str]:
+        sentences: List[str] = []
+        for sentence in _SENTENCE_GAP.split(paragraph):
+            sentences.extend(sentence[i:i + size] for i in range(0, len(sentence), size))
+        return cls._join(sentences, size, " ")
+
+    @staticmethod
+    def _join(pieces: List[str], size: int, separator: str) -> List[str]:
+        pieces = [piece for piece in pieces if piece.strip()]
+        chunks: List[str] = []
+        for piece in pieces:
+            if chunks and len(chunks[-1]) + len(piece) + len(separator) <= size:
+                chunks[-1] = f"{chunks[-1]}{separator}{piece}"
+            else:
+                chunks.append(piece)
         return chunks

@@ -33,6 +33,9 @@ class TTSBackend(ABC):
     def audio_format(self) -> str:
         pass
 
+    def cache_profile(self) -> str:
+        return ""
+
 
 class EdgeTTSBackend(TTSBackend):
     def __init__(self, voice: str = "en-US-AriaNeural"):
@@ -96,6 +99,12 @@ class OmniVoiceBackend(TTSBackend):
         self._voice = voice
         self._num_step = num_step
         self._speed = speed
+
+    def set_speed(self, speed: Optional[float]) -> None:
+        self._speed = speed
+
+    def cache_profile(self) -> str:
+        return f"speed={self._speed}|voice={self._voice}"
 
     def generate_audio(self, text: str) -> bytes:
         if self._voice and self._voice != "auto":

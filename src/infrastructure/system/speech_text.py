@@ -10,9 +10,10 @@ _FILE_ENCODINGS = ("utf-8-sig", "cp1250", "latin-1")
 _SKIPPED = {"pre", "script", "style", "svg", "noscript", "iframe", "sup"}
 _CELLS = ("td", "th")
 _HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+_LISTS = {"ul", "ol"}
 _BLOCKS = {
-    "p", "div", "section", "article", "header", "footer", "main", "aside", "nav", "blockquote", "li", "ul", "ol",
-    "table", "thead", "tbody", "tr", "figure", "figcaption", "dl", "dt", "dd", "hr", "br",
+    "p", "div", "section", "article", "header", "footer", "main", "aside", "nav", "blockquote", "table",
+    "figure", "figcaption", "dl", "dt", "dd", "hr",
 }
 _MARKDOWN_SIGNS = (
     r"^\s{0,3}#{1,6}\s+\S",
@@ -21,6 +22,7 @@ _MARKDOWN_SIGNS = (
     r"^\s*[-*+]\s+\S",
     r"\*\*[^*\n]+\*\*|__[^_\n]+__",
     r"^\s*>\s?",
+    r"</?(?:br|b|i|p|div|span|li|ul|ol|strong|em|table|tr|td|h[1-6])\b[^<>]*>",
     r"^\s*\|.*\|\s*$",
     r"^\s*(-{3,}|\*{3,})\s*$",
 )
@@ -30,43 +32,103 @@ _INVISIBLE = "".join(chr(code) for code in (
 ))
 _PICTOGRAPHS = "".join(chr(code) for code in (
     *range(0x2190, 0x2200), *range(0x2600, 0x27C0), *range(0x2B00, 0x2C00), *range(0xFE00, 0xFE10),
-    *range(0x1F000, 0x1FB00), *range(0xE0100, 0xE0200), 0x203C, 0x2049,
+    *range(0x1F000, 0x1FC00), *range(0xE0100, 0xE0200), 0x00A9, 0x00AE, 0x2022, 0x203C, 0x2049, 0x2122,
+    *range(0x2300, 0x2400), *range(0x2500, 0x2600),
 ))
 _UNSPOKEN = re.compile(f"[{_INVISIBLE}{_PICTOGRAPHS}]")
+_BULLET = re.compile(r"^([ \t]*)[" + "".join(chr(code) for code in (0x2022, 0x2023, 0x25AA, 0x25CF, 0x25CB, 0x25E6, 0xB7)) + r"][ \t]+", re.MULTILINE)
 _FOOTNOTE_REF = re.compile(r"\[\^[^\]]+\]")
 _FOOTNOTE_DEF = re.compile(r"^[ \t]{0,3}\[\^[^\]]+\]:[ \t].*(?:\n[ \t]+.*)*\n?", re.MULTILINE)
 _TASK_MARKER = re.compile(r"^([ \t]*[-*+][ \t]+)\[[ xX]\][ \t]+", re.MULTILINE)
 _STRIKE = re.compile(r"~~(?!\s)(.+?)(?<!\s)~~")
 _SETTING = re.compile(r"^[{\[]?[\w.-]+[\]\"']?\s*[:=]")
-_SENTENCE_END = ".!?…"
+_COMPLETE = re.compile(r"[.!?…;:][\"'”’)]*$")
 _MARKDOWN = re.compile("|".join(f"(?:{sign})" for sign in _MARKDOWN_SIGNS), re.MULTILINE)
 
 
 class _SpokenText(HTMLParser):
+
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list = []
         self._skipped = 0
+        self._depth = 0
+        self._tail = ""
+        self._cell: Optional[list] = None
+        self._row: list = []
+        self._header: list = []
+
+    def _emit(self, text: str) -> None:
+        self.parts.append(text)
+        self._tail = (self._tail + text)[-3:]
+
+    def _close_sentence(self) -> None:
+        if not self._tail.strip() or self._tail.endswith("\n"):
+            return
+        self._emit(" " if _COMPLETE.search(self._tail.rstrip()) else ". ")
+
+    def _close_block(self) -> None:
+        if self._tail.strip():
+            self._emit("\n")
+
+    def _close_row(self) -> None:
+        row, self._row = self._row, []
+        if not row:
+            return
+        if not self._header and all(header for header, _text in row):
+            self._header = [text for _header, text in row]
+            return
+        cells = [text for _header, text in row]
+        if self._header and len(cells) == len(self._header):
+            self._emit(", ".join(f"{name}: {value}" for name, value in zip(self._header, cells)))
+        else:
+            self._emit(", ".join(cells))
+        self._close_sentence()
 
     def handle_starttag(self, tag, _attrs) -> None:
         if tag in _SKIPPED:
             self._skipped += 1
+        elif tag in _CELLS:
+            self._cell = [tag == "th", []]
+        elif tag in _LISTS:
+            self._depth += 1
+        elif tag == "br":
+            if self._cell is not None:
+                self._cell[1].append(" ")
+            else:
+                self._close_sentence()
         elif tag in _BLOCKS:
-            self.parts.append("\n")
+            self._emit("\n")
 
     def handle_endtag(self, tag) -> None:
         if tag in _SKIPPED:
             self._skipped = max(self._skipped - 1, 0)
         elif tag in _CELLS:
-            self.parts.append(", ")
+            self._row.append((tag == "th", "".join(self._cell[1]).strip()))
+            self._cell = None
         elif tag in _HEADINGS:
-            self.parts.append(".\n")
+            self._emit(".\n")
+        elif tag == "tr":
+            self._close_row()
+        elif tag == "li":
+            self._close_sentence()
+        elif tag == "table":
+            self._close_block()
+        elif tag in _LISTS:
+            self._depth -= 1
+            if self._depth == 0:
+                self._close_block()
         elif tag in _BLOCKS:
-            self.parts.append("\n")
+            self._emit("\n")
 
     def handle_data(self, data) -> None:
-        if not self._skipped:
-            self.parts.append(data.replace("\n", " "))
+        if self._skipped:
+            return
+        text = data.replace("\n", " ")
+        if self._cell is not None:
+            self._cell[1].append(text)
+        else:
+            self._emit(text)
 
 
 def looks_like_markdown(text: str) -> bool:
@@ -84,15 +146,16 @@ def markdown_to_text(text: str) -> str:
     for line in "".join(parser.parts).split("\n"):
         line = _UNSPOKEN.sub("", re.sub(r"\s+", " ", line).replace("`", "")).strip().rstrip(", ").rstrip(",")
         line = re.sub(r"\s+([,;:.!?])$", r"\1", line)
-        if line:
-            lines.append(line if line[-1] in _SENTENCE_END else f"{line}.")
+        if line and re.search(r"\w", line):
+            lines.append(line if _COMPLETE.search(line) else f"{line}.")
     return "\n".join(lines)
 
 
 def to_speech_text(text: str) -> str:
-    text, removed = _UNSPOKEN.subn("", text.replace("\r\n", "\n"))
+    text = _BULLET.sub(r"\1- ", text.replace("\r\n", "\n"))
+    text, removed = _UNSPOKEN.subn("", text)
     if removed:
-        text = re.sub(r"[ \t]{2,}", " ", text)
+        text = re.sub(r"(?m)^ ", "", re.sub(r"[ \t]+", " ", text))
     if looks_like_markdown(text):
         return markdown_to_text(text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
