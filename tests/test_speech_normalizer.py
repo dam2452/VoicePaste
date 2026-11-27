@@ -19,7 +19,28 @@ def _normalizer(answer, calls, size=50):
 
 
 def _sentences(count):
-    return [f"To jest zdanie numer {i}." for i in range(count)]
+    return [f"To jest zdanie numer {chr(ord('a') + index)}." for index in range(count)]
+
+
+def test_numbers_reach_the_model_already_spelled_out():
+    calls = []
+    normalizer = _normalizer(lambda text: text, calls)
+
+    normalizer.normalize("Mamy 3 dni do 2026-11-27, czyli 72 h.")
+
+    assert calls[0][0] == (
+        "Mamy trzy dni do dwudziestego siódmego listopada dwa tysiące dwudziestego szóstego roku, "
+        "czyli siedemdziesiąt dwie godziny."
+    )
+
+
+def test_numbers_in_a_foreign_text_are_spelled_in_that_language():
+    calls = []
+    normalizer = _normalizer(lambda text: text, calls)
+
+    normalizer.normalize("The delay fell to 42 ms in 2026.")
+
+    assert calls[0][0] == "The delay fell to forty-two milliseconds in twenty twenty-six."
 
 
 def test_short_text_is_one_call_with_the_prompt():
@@ -104,3 +125,38 @@ def test_english_prompt_is_never_used_when_it_is_missing():
     SpeechNormalizer(summarizer, "prompt pl").normalize("The settings are stored in a file.")
 
     assert calls == ["prompt pl"]
+
+
+def test_misspelled_number_words_trigger_a_retry(monkeypatch):
+    shown = []
+    monkeypatch.setattr("src.application.services.speech_normalizer.log.warn", shown.append)
+    answers = iter([
+        "Opóźnienie: sto osiemdziesięt milisekund.", "Opóźnienie: sto osiemdziesiąt milisekund.", "unused",
+    ])
+    calls = []
+    normalizer = _normalizer(lambda text: next(answers), calls)
+
+    result = normalizer.normalize("Opóźnienie: 180 ms.")
+
+    assert result == "Opóźnienie: sto osiemdziesiąt milisekund."
+    assert len(calls) == 2
+    assert len(shown) == 1 and "osiemdziesięt" in shown[0]
+
+
+def test_the_answer_with_fewest_misspellings_is_kept(monkeypatch):
+    shown = []
+    monkeypatch.setattr("src.application.services.speech_normalizer.log.warn", shown.append)
+    answers = iter(["Dziewadzieścia i dziewęć.", "Dziewadzieścia.", "Dziewadzieścia."])
+    normalizer = _normalizer(lambda text: next(answers), [])
+
+    assert normalizer.normalize("Mamy 20 i 9 dni.") == "Dziewadzieścia."
+    assert any("still misspelled" in line for line in shown)
+
+
+def test_ordinary_words_and_valid_inflections_do_not_trigger_a_retry():
+    calls = []
+    answer = "Opóźnienie dwóch programów spadło do trzech milisekund."
+    normalizer = _normalizer(lambda text: answer, calls)
+
+    assert normalizer.normalize("Opóźnienie 2 programów spadło do 3 ms.") == answer
+    assert len(calls) == 1

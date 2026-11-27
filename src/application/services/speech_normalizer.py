@@ -1,11 +1,17 @@
 import re
 from typing import (
     List,
+    Tuple,
 )
 
 from src import log
+from src.infrastructure.system.number_words import (
+    number_typos,
+    numbers_to_words,
+)
 
 _CHUNK_SIZE = 6000
+_ATTEMPTS = 3
 _SENTENCE_GAP = re.compile(r"(?<=[.!?…])\s+")
 _WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 _POLISH_LETTERS = set("ąćęłńóśźż")
@@ -42,11 +48,24 @@ class SpeechNormalizer:
         for index, chunk in enumerate(chunks, 1):
             if len(chunks) > 1:
                 log.info(f"Chunk {index}/{len(chunks)}")
-            parts.append(self._summarizer.summarize(chunk, self._prompt(chunk)))
+            polish = is_polish(chunk)
+            prompt = self._system_prompt if polish or not self._system_prompt_en else self._system_prompt_en
+            parts.append(self._prepare(numbers_to_words(chunk, polish), prompt, polish))
         return "\n\n".join(part.strip() for part in parts if part.strip())
 
-    def _prompt(self, chunk: str) -> str:
-        return self._system_prompt if is_polish(chunk) or not self._system_prompt_en else self._system_prompt_en
+    def _prepare(self, text: str, prompt: str, polish: bool) -> str:
+        best: Tuple[str, List[str]] = ("", [])
+        for attempt in range(_ATTEMPTS):
+            result = self._summarizer.summarize(text, prompt)
+            typos = number_typos(result, text, polish)
+            if not typos:
+                return result
+            if attempt < _ATTEMPTS - 1:
+                log.warn(f"Misspelled number words {typos} - asking the model again ({attempt + 1}/{_ATTEMPTS - 1})")
+            if not best[0] or len(typos) < len(best[1]):
+                best = (result, typos)
+        log.warn(f"Number words still misspelled after {_ATTEMPTS} attempts: {best[1]}")
+        return best[0]
 
     @classmethod
     def _chunks(cls, text: str, size: int) -> List[str]:
