@@ -42,6 +42,7 @@ class OpenAICompatibleSummarizerBackend(SummarizerBackend):
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": text},
             ],
+            "reasoning_effort": "none",
             **self._extra_payload,
         }
 

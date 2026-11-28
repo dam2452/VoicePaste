@@ -54,6 +54,22 @@ def test_summarize_success():
     assert payload["messages"][1]["content"] == "Long text to summarize"
 
 
+def test_thinking_models_are_asked_not_to_think():
+    with patch.object(sm.requests, "post", return_value=_ok_response()) as post:
+        _summarizer().summarize("text")
+
+    assert post.call_args[1]["json"]["reasoning_effort"] == "none"
+
+
+def test_extra_payload_can_override_the_reasoning_setting():
+    backend = OpenAICompatibleSummarizerBackend("http://localhost:11434/v1", extra_payload={"reasoning_effort": "low"})
+
+    with patch.object(sm.requests, "post", return_value=_ok_response()) as post:
+        backend.summarize("text", "prompt")
+
+    assert post.call_args[1]["json"]["reasoning_effort"] == "low"
+
+
 def test_explicit_prompt_overrides_default():
     with patch.object(sm.requests, "post", return_value=_ok_response()) as post:
         _summarizer().summarize("text", system_prompt="Custom prompt")
