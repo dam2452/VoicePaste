@@ -109,3 +109,54 @@ def test_with_cache_the_original_clipboard_text_is_the_cache_key(tmp_path):
     tts.generate.assert_called_once_with(CLEAN)
     tts.play_file.assert_called_once_with(str(cache.saved))
     assert cache.keys == [("get", MARKDOWN), ("put", MARKDOWN)]
+
+
+def test_tts_prepares_text_with_the_normalizer_without_touching_the_clipboard():
+    normalizer = Mock()
+    normalizer.normalize.side_effect = lambda text: f"prepared: {text}"
+    speech_cache = Mock()
+    speech_cache.get.return_value = None
+    clipboard = Mock()
+    clipboard.read_text.return_value = MARKDOWN
+    clipboard.read_file_paths.return_value = []
+    clipboard.write_text = Mock()
+    tts = Mock()
+    tts.is_speaking = False
+    use_case = ProcessTTSUseCase(
+        clipboard=clipboard, tts=tts, notifier=Mock(), summarizer=Mock(),
+        audio_cache=None, normalizer=normalizer, speech_cache=speech_cache,
+    )
+
+    use_case.toggle()
+
+    normalizer.normalize.assert_called_once_with(CLEAN)
+    tts.speak.assert_called_once_with(f"prepared: {CLEAN}")
+    clipboard.write_text.assert_not_called()
+    speech_cache.put.assert_called_once_with(MARKDOWN, f"prepared: {CLEAN}")
+
+
+def test_prepared_text_is_read_from_the_cache_and_failures_fall_back():
+    normalizer = Mock()
+    normalizer.normalize.return_value = "ok"
+    speech_cache = Mock()
+    speech_cache.get.return_value = "from cache"
+    clipboard = Mock()
+    clipboard.read_text.return_value = MARKDOWN
+    clipboard.read_file_paths.return_value = []
+    tts = Mock()
+    tts.is_speaking = False
+    use_case = ProcessTTSUseCase(
+        clipboard=clipboard, tts=tts, notifier=Mock(), summarizer=Mock(),
+        audio_cache=None, normalizer=normalizer, speech_cache=speech_cache,
+    )
+
+    use_case.toggle()
+
+    normalizer.normalize.assert_not_called()
+    tts.speak.assert_called_once_with("from cache")
+
+    speech_cache.get.return_value = None
+    normalizer.normalize.side_effect = RuntimeError("LLM down")
+    use_case.toggle()
+
+    tts.speak.assert_called_with(CLEAN)

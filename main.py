@@ -466,6 +466,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         clipboard=clipboard, tts=tts_engine, notifier=tray,
         summarizer=summarizer, tts_system_prompt=tts_summarize_prompt,
         pre_summarize=pre_summarize, audio_cache=tts_audio_cache,
+        normalizer=normalizer, speech_cache=speech_text_cache,
     )
     summarize_uc = SummarizeClipboardUseCase(
         clipboard=clipboard, summarizer=summarizer, notifier=tray,

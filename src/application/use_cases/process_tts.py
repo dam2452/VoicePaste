@@ -22,6 +22,8 @@ class ProcessTTSUseCase:
         tts_system_prompt: str = "",
         pre_summarize: bool = False,
         audio_cache: Optional[TTSAudioCache] = None,
+        normalizer=None,
+        speech_cache=None,
     ) -> None:
         self._clipboard = clipboard
         self._tts = tts
@@ -30,6 +32,8 @@ class ProcessTTSUseCase:
         self._tts_system_prompt = tts_system_prompt
         self._pre_summarize = pre_summarize
         self._audio_cache = audio_cache
+        self._normalizer = normalizer
+        self._speech_cache = speech_cache
         self._active_lock = threading.Lock()
         self._is_active = False
         self._stop_event = threading.Event()
@@ -98,14 +102,38 @@ class ProcessTTSUseCase:
         if not text:
             log.warn("Nothing to read aloud in this text")
             return None
+        prepared = text
+        if self._normalizer is not None:
+            prepared = self._speech_cache.get(original) if self._speech_cache else None
+            if prepared is None:
+                prepared = self._normalize(text, original)
+                if prepared is None:
+                    return None
+        if prepared != text:
+            log.tts(f"Prepared text ({len(prepared)} chars):\n{prepared}")
         if not (self._pre_summarize and self._tts_system_prompt):
-            return text
+            return prepared
 
-        log.tts(f"Summarizing for TTS ({len(text)} chars)...")
+        log.tts(f"Summarizing for TTS ({len(prepared)} chars)...")
         self._notifier.update_status("processing")
-        summarized = self._summarizer.summarize(text, self._tts_system_prompt)
+        summarized = self._summarizer.summarize(prepared, self._tts_system_prompt)
         if not summarized:
             log.warn("TTS summarization returned nothing")
             self._notifier.update_status("idle")
             return None
         return summarized
+
+    def _normalize(self, text: str, original: str) -> Optional[str]:
+        log.tts(f"Preparing {len(text)} chars for speech...")
+        self._notifier.update_status("processing")
+        try:
+            prepared = self._normalizer.normalize(text)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warn(f"LLM text preparation failed ({e}) - using the Markdown-cleaned text")
+            return text
+        if not prepared.strip():
+            log.warn("LLM returned nothing - using the Markdown-cleaned text")
+            return text
+        if self._speech_cache:
+            self._speech_cache.put(original, prepared)
+        return prepared
