@@ -211,3 +211,13 @@ def test_delete_voice_removes_it_from_the_library(tmp_path):
 
 def _fail(*_args):
     raise AssertionError("should not be called")
+
+
+def test_set_num_step_changes_generation_and_cache_profile(tmp_path):
+    backend = _backend(num_step=32, library=VoiceLibrary(str(tmp_path / "v")))
+
+    backend.set_num_step(64)
+
+    backend.generate_audio("hello")
+    MODEL.generate.assert_called_once_with(text="hello", num_step=64)
+    assert "steps=64" in backend.cache_profile()

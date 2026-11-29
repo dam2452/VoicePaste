@@ -103,8 +103,11 @@ class OmniVoiceBackend(TTSBackend):
     def set_speed(self, speed: Optional[float]) -> None:
         self._speed = speed
 
+    def set_num_step(self, num_step: int) -> None:
+        self._num_step = num_step
+
     def cache_profile(self) -> str:
-        return f"speed={self._speed}|voice={self._voice}"
+        return f"speed={self._speed}|voice={self._voice}|steps={self._num_step}"
 
     def generate_audio(self, text: str) -> bytes:
         if self._voice and self._voice != "auto":

@@ -249,3 +249,15 @@ def test_stream_wav_adapts_to_device_sample_rate(monkeypatch, tmp_path):
 
 def _refuse(**_settings):
     raise te.sd.PortAudioError("Invalid sample rate")
+
+
+def test_num_step_can_be_changed_and_separates_the_cache():
+    backend = OmniVoiceBackend(num_step=32)
+
+    backend.set_num_step(64)
+
+    assert "steps=64" in backend.cache_profile()
+    with patch.object(te.requests, "post", return_value=MagicMock(status_code=200, content=b"wav")) as post:
+        backend.generate_audio("hello")
+
+    assert post.call_args[1]["json"]["num_step"] == 64

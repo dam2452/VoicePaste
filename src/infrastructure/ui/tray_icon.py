@@ -52,6 +52,9 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
         speeds: Sequence[str] = (),
         get_speed: Callable[[], str] = None,
         on_set_speed: Callable[[str], None] = None,
+        qualities: Sequence[str] = (),
+        get_quality: Callable[[], str] = None,
+        on_set_quality: Callable[[str], None] = None,
     ):
         self.on_quit = on_quit
         self.on_toggle_recording = on_toggle_recording
@@ -79,6 +82,9 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
         self.speeds = list(speeds)
         self.get_speed = get_speed
         self.on_set_speed = on_set_speed
+        self.qualities = list(qualities)
+        self.get_quality = get_quality
+        self.on_set_quality = on_set_quality
         self.icon = None
         self.status = "idle"
         self.thread = None
@@ -199,6 +205,7 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                 item("Clipboard as audio file", self._audio_file_action, label("audio_file"), bool(self.on_audio_file)),
                 *([self._voice_menu()] if self.voices else []),
                 *([self._speed_menu()] if self.speeds else []),
+                *([self._quality_menu()] if self.qualities else []),
             ),
             pystray.Menu.SEPARATOR,
             *([group("Models", *[self._model_item(model) for model in self.models])] if self.models else []),
@@ -285,6 +292,20 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                     f"{value}x", pick(value), radio=True, checked=lambda _, v=value: self.get_speed() == v,
                 )
                 for value in self.speeds
+            ]),
+        )
+
+    def _quality_menu(self) -> "pystray.MenuItem":
+        def pick(value):
+            return lambda: (self.on_set_quality(value), self.refresh_menu())
+
+        return pystray.MenuItem(
+            "Speech quality",
+            pystray.Menu(*[
+                pystray.MenuItem(
+                    value.capitalize(), pick(value), radio=True, checked=lambda _, v=value: self.get_quality() == v,
+                )
+                for value in self.qualities
             ]),
         )
 

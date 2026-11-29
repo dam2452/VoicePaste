@@ -108,6 +108,17 @@ from src.infrastructure.ui.tray_icon import TrayIcon
 from src.infrastructure.ui.voice_dialog import open_voice_dialog
 
 
+QUALITY_STEPS = {"low": 32, "high": 64}
+QUALITY_VALUES = tuple(QUALITY_STEPS)
+
+
+def _num_step() -> int:
+    explicit = env_get("TTS_NUM_STEP", "")
+    if explicit:
+        return int(explicit)
+    return QUALITY_STEPS[env_get("TTS_QUALITY", "high")]
+
+
 def _build_tts_backend(transcribe=None):
     backend = env_get("TTS_BACKEND", "omnivoice")
     if backend == "gemini":
@@ -132,7 +143,7 @@ def _build_tts_backend(transcribe=None):
         speed_raw = env_get("TTS_SPEED", "")
         return OmniVoiceLocalBackend(
             model_id=env_get("OMNIVOICE_MODEL_ID", "k2-fsa/OmniVoice"),
-            num_step=int(env_get("TTS_NUM_STEP", "32")),
+            num_step=_num_step(),
             speed=float(speed_raw) if speed_raw else None,
             unload_after_seconds=int(env_get("TTS_UNLOAD_AFTER_SECONDS", "1800")),
             transcribe=transcribe,
@@ -141,7 +152,7 @@ def _build_tts_backend(transcribe=None):
     return OmniVoiceBackend(
         api_url=env_get("TTS_API_URL", "http://localhost:5959"),
         voice=env_get("TTS_VOICE", "a969b458"),
-        num_step=int(env_get("TTS_NUM_STEP", "32")),
+        num_step=_num_step(),
         speed=float(speed_raw) if speed_raw else None,
     )
 
@@ -315,6 +326,18 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     if speed_control and saved_speed is not None:
         tts_backend.set_speed(float(saved_speed))
 
+    def _current_quality() -> str:
+        return app_settings.get("tts_quality", env_get("TTS_QUALITY", "high"))
+
+    def _set_quality(value: str) -> None:
+        tts_backend.set_num_step(QUALITY_STEPS[value])
+        app_settings.set_value("tts_quality", value)
+        log.model(f"TTS quality: [bold]{value}[/bold] ({QUALITY_STEPS[value]} steps)")
+        tray.refresh_menu()
+
+    if speed_control:
+        tts_backend.set_num_step(QUALITY_STEPS[_current_quality()])
+
     concat_session = ConcatenatorSession(
         on_complete=clipboard.write_text,
         on_status=log.info,
@@ -371,6 +394,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
             _audio_row("input", "Microphone", recorder.set_device),
             _audio_row("output", "Speakers", tts_engine.set_device),
             *([SelectRow("Speech speed", list(speed_values), _current_speed(), _set_speed)] if speed_control else []),
+            *([SelectRow("Speech quality", list(QUALITY_VALUES), _current_quality(), _set_quality)] if speed_control else []),
         ],
         voice=voice_controls,
     )
@@ -387,6 +411,9 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         speeds=speed_values if speed_control else (),
         get_speed=_current_speed if speed_control else None,
         on_set_speed=_set_speed if speed_control else None,
+        qualities=QUALITY_VALUES if speed_control else (),
+        get_quality=_current_quality if speed_control else None,
+        on_set_quality=_set_quality if speed_control else None,
         on_toggle_recording=None,
         on_toggle_keep_model=lambda: _toggle_keep_model(transcriber, tray),
         get_model_status=transcriber.get_model_status,

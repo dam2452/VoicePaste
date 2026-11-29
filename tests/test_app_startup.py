@@ -42,9 +42,12 @@ def test_app_wires_every_action_and_shuts_down_cleanly(monkeypatch, tmp_path, ba
     speech = [str(item.text) for item in next(item for item in tray._menu() if str(item.text) == "Speech").submenu]
     assert any(text.startswith("Prepare clipboard text for speech") for text in speech)
     assert any(text == "Speech speed" for text in speech) is speed_menu
+    assert any(text == "Speech quality" for text in speech) is speed_menu
     assert callable(tray.on_prepare_speech)
     assert (tray.on_set_speed is not None) is speed_menu
+    assert (tray.on_set_quality is not None) is speed_menu
     assert tray.get_speed() == "1.0" if speed_menu else tray.get_speed is None
+    assert tray.get_quality() == "high" if speed_menu else tray.get_quality is None
 
 
 def test_speed_from_the_previous_run_is_applied_on_start(monkeypatch, tmp_path):
@@ -57,3 +60,34 @@ def test_speed_from_the_previous_run_is_applied_on_start(monkeypatch, tmp_path):
 
     assert applied == [1.2]
     assert tray.get_speed() == "1.2"
+
+
+def test_quality_defaults_to_high_and_can_be_persisted(monkeypatch, tmp_path):
+    applied = []
+    monkeypatch.setattr(main.OmniVoiceLocalBackend, "set_speed", lambda self, value: None)
+    monkeypatch.setattr(main.OmniVoiceLocalBackend, "set_num_step", lambda self, value: applied.append(value))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+
+    tray = _boot(monkeypatch, tmp_path, "omnivoice_local")
+
+    assert applied == [64]
+    assert tray.get_quality() == "high"
+
+    tray.on_set_quality("low")
+
+    assert applied == [64, 32]
+    assert app_settings.get("tts_quality") == "low"
+    monkeypatch.setenv("TTS_QUALITY", "low")
+    assert main._num_step() == 32
+
+
+def test_quality_and_explicit_num_step_read_from_env(monkeypatch):
+    monkeypatch.delenv("TTS_NUM_STEP", raising=False)
+    monkeypatch.setenv("TTS_QUALITY", "low")
+    assert main._num_step() == 32
+
+    monkeypatch.delenv("TTS_QUALITY", raising=False)
+    assert main._num_step() == 64
+
+    monkeypatch.setenv("TTS_NUM_STEP", "48")
+    assert main._num_step() == 48
