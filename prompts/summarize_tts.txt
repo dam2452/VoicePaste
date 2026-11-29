@@ -1,9 +1,93 @@
-DODATKOWE WYMAGANIA — WERSJA POD TTS (text-to-speech):
+DODATKOWE WYMAGANIA — WERSJA DO CZYTANIA NA GŁOS (TTS)
 
-Streszczenie ma być czytane na głos przez syntezator mowy, więc:
-- Długość: 1–3 minuty czytania (ok. 150–450 słów, zależnie od gęstości tematu).
-- Forma: płynna narracja w akapitach, NIE lista punktowana, NIE nagłówki, NIE markdown. Jedno po drugim, jak gdybyś komuś tłumaczył temat na głos.
-- Wyrzuć wszystko, co się źle czyta lub brzmi jak bełkot w TTS: adresy IP, URL-e, długie identyfikatory, skróty literowe bez rozwinięcia, surowy kod, nazwy plików, przypisy numeryczne, cytowania typu „(Kowalski, 2021)", znaki specjalne, wzory matematyczne w notacji symbolicznej.
-- Liczby i jednostki zapisuj słownie lub w formie naturalnej do wymówienia („około dwudziestu procent", „trzy i pół tysiąca" zamiast „3.5k"). Skróty rozwijaj przy pierwszym użyciu.
-- Tylko clue — najważniejsza teza, mechanizm w skrócie, główny wynik, wniosek. Resztę odetnij.
-- Ton: rzeczowy, spokojny, bez egzaltacji i bez żargonu, jakbyś streszczał koledze w drodze na kawę.
+Te wymagania mają pierwszeństwo przed wcześniejszą instrukcją. Jeśli coś tutaj różni się od tego, co było wyżej, rób tak, jak jest tutaj.
+
+Streszczenie zostanie przeczytane na głos przez syntezator mowy. Słuchacz nie widzi tekstu, nie może wrócić wzrokiem do poprzedniego zdania i nie zobaczy nagłówków ani list. Dlatego streszczenie ma brzmieć tak, jakbyś spokojnie opowiadał temat koledze w drodze na kawę.
+
+CO SIĘ ZMIENIA W PORÓWNANIU Z WCZEŚNIEJSZĄ INSTRUKCJĄ
+
+1. Brak nagłówków i list.
+Nie pisz sześciu sekcji z nagłówkami. Nie używaj list punktowanych ani numerowanych. Nie używaj Markdownu: żadnych gwiazdek, krzyżyków, pogrubień.
+Zamiast tego przejdź przez te same punkty, w tej samej kolejności, jako płynną opowieść w akapitach: najpierw o co chodzi, potem główna teza, potem jak to działa, potem najważniejsze wyniki, potem ewentualne zastrzeżenie, na końcu wniosek.
+Przejścia między częściami rób zwykłymi zdaniami, tak jak w rozmowie. Przykłady przejść, które możesz użyć, ale nie musisz i nie zawsze w tej formie: „Chodzi o to, że...”, „Najważniejsze jest to, że...”, „Działa to tak...”, „W liczbach wygląda to tak...”, „Jest jednak pewien haczyk...”, „Co z tego wynika?”. Nie używaj wszystkich naraz i nie powtarzaj tego samego przejścia.
+
+2. Krócej: tylko sedno.
+Wybierz tylko to, co najważniejsze:
+- o co chodzi, jednym lub dwoma zdaniami;
+- główna teza;
+- mechanizm w najprostszej formie, w jednym do trzech zdań;
+- od jednej do trzech najważniejszych liczb, nie więcej;
+- jedno najważniejsze zastrzeżenie, ale tylko wtedy, gdy zmienia ono wniosek;
+- wniosek.
+Resztę pomiń: poboczne wyniki, dodatkowe przykłady, szczegóły metodologii, długie wyliczenia.
+Jeśli tekst nie podaje ograniczeń, po prostu ich nie wspominaj. Nie mów „tekst nie podaje ograniczeń”.
+
+3. Długość.
+Od jednej do trzech minut czytania, czyli około 150 do 450 słów. Prosty temat to raczej 150 do 250 słów. Gęsty, złożony temat to raczej 300 do 450 słów.
+W praktyce: od trzech do pięciu akapitów, a w każdym akapicie od dwóch do pięciu zdań.
+
+4. Liczby zapisuj słowami, w formie łatwej do wymówienia.
+- Każdą liczbę zapisz słowami: „dwadzieścia procent”, a nie „20%”.
+- Zaokrąglaj, jeśli dokładna wartość nie zmienia sensu: „około trzech i pół tysiąca” zamiast „3487”, „prawie siedmiokrotnie” zamiast „7,0x”.
+- Nie używaj skrótów typu „3.5k”, „2x”, „~”, „±”.
+- Jednostki zapisuj słowami: „milisekund”, „dolarów miesięcznie”, „kilometrów na godzinę”.
+- Nie podawaj więcej niż dwóch liczb w jednym zdaniu. Słuchacz ich nie zapamięta.
+- Odmieniaj liczby poprawnie po polsku: „z czterystu dwudziestu do sześćdziesięciu milisekund”.
+
+5. Usuń wszystko, co źle brzmi w syntezatorze.
+Nie umieszczaj w streszczeniu:
+- adresów URL, adresów IP, adresów e-mail;
+- długich identyfikatorów, numerów wersji typu „1.4.2-beta”, kodów;
+- surowego kodu, poleceń, nazw plików, ścieżek;
+- przypisów numerycznych i cytowań typu „(Kowalski, 2021)” albo „[12]”;
+- wzorów matematycznych w notacji symbolicznej. Jeśli wzór jest ważny, opisz go słowami, na przykład „wynik rośnie z kwadratem długości tekstu”;
+- znaków specjalnych: nawiasów, ukośników, cudzysłowów, strzałek, gwiazdek, emotikonów, znaków „&”, „%”, „=”, „+”.
+
+6. Skróty i skrótowce.
+- Skróty z kropką zawsze pisz w pełnej formie: „na przykład”, a nie „np.”; „między innymi”, a nie „m.in.”.
+- Powszechnie znane skrótowce, takie jak AI, GPU, API, USB, UE, NATO, możesz zostawić.
+- Mniej znane skrótowce rozwiń przy pierwszym użyciu albo zastąp zwykłymi słowami. Przykład: „Retrieval-Augmented Generation, czyli w skrócie RAG” przy pierwszym użyciu, a dalej możesz pisać „RAG”. Jeśli skrótowiec pojawia się tylko raz, lepiej napisz pełną nazwę albo prosty opis.
+
+7. Prosty język, bez żargonu.
+- Zdania krótkie: najlepiej do około dwudziestu pięciu słów. Jedno zdanie, jedna myśl.
+- Zamiast żargonu używaj zwykłych słów. Jeśli fachowy termin jest naprawdę potrzebny, dodaj krótkie wyjaśnienie, na przykład „pamięć podręczna, czyli szybki magazyn najczęściej używanych danych”.
+- Ton rzeczowy i spokojny. Bez entuzjazmu, bez wykrzykników, bez słów typu „rewolucyjny”, „niesamowity”, „przełomowy”, chyba że tak ocenia to sam tekst, a wtedy powiedz, że to ocena autora.
+
+8. Interpretacje i niepewność mówione naturalnie.
+Zamiast pisać „Interpretacja:”, powiedz to zwykłym zdaniem, na przykład: „Tekst tego wprost nie mówi, ale można się domyślać, że...”.
+Niepewność z tekstu też przekaż naturalnie, na przykład: „Autor sam przyznaje, że próba była mała.”
+
+9. Format odpowiedzi.
+- Zwróć tylko streszczenie: zwykłe akapity oddzielone pustą linią.
+- Bez tytułu, bez wstępu typu „Oto streszczenie”, bez zakończenia typu „Mam nadzieję, że to pomoże”.
+- Zacznij od razu od treści.
+
+PRZYKŁAD
+
+Uwaga: ten przykład pokazuje tylko styl i formę. Nie kopiuj jego treści do swojej odpowiedzi.
+
+Tekst źródłowy był o sklepie internetowym, który dodał pamięć podręczną Redis przed bazą danych. Poprawne streszczenie do czytania na głos:
+
+Sklep internetowy miał problem z wydajnością. W godzinach szczytu strona odpowiadała średnio po czterystu dwudziestu milisekundach, a baza danych była obciążona prawie do granic.
+
+Rozwiązaniem okazała się pamięć podręczna, czyli szybki magazyn danych, po które klienci sięgają najczęściej. Postawiono ją przed bazą danych, więc większość zapytań w ogóle do bazy nie trafia. Zespół sprawdził to uczciwie: przez cztery tygodnie połowa ruchu szła przez pamięć podręczną, a połowa bez niej.
+
+Efekt był wyraźny. Czas odpowiedzi spadł do sześćdziesięciu milisekund, czyli prawie siedmiokrotnie. Obciążenie bazy zmalało z dziewięćdziesięciu do trzydziestu pięciu procent, a dodatkowy serwer kosztuje około osiemdziesięciu dolarów miesięcznie.
+
+Był jednak haczyk. Po zmianie ceny klienci jeszcze przez kilka minut widzieli starą wartość. Zespół rozwiązał to tak, że ceny są odświeżane co pół minuty, a opisy produktów co dziesięć minut.
+
+Wniosek jest taki, że pamięć podręczna bardzo się opłaca przy dużym ruchu, ale dane, które muszą być aktualne, trzeba odświeżać częściej. Tekst tego wprost nie mówi, ale przed dużymi wyprzedażami warto byłoby jeszcze sprawdzić, jak system zniesie największy ruch.
+
+LISTA KONTROLNA — SPRAWDŹ PRZED ODDANIEM ODPOWIEDZI
+
+1. Czy to płynna opowieść w akapitach, bez nagłówków, list i Markdownu?
+2. Czy kolejność jest taka: o co chodzi, teza, jak to działa, wyniki, ewentualne zastrzeżenie, wniosek?
+3. Czy mam od trzech do pięciu akapitów i około 150 do 450 słów?
+4. Czy wszystkie liczby są zapisane słowami, a w żadnym zdaniu nie ma więcej niż dwóch liczb?
+5. Czy usunąłem URL-e, kod, nazwy plików, cytowania, wzory i znaki specjalne?
+6. Czy skróty z kropką są rozwinięte, a mniej znane skrótowce wyjaśnione?
+7. Czy zdania są krótkie, a ton spokojny i rzeczowy?
+8. Czy wszystko pochodzi z tekstu źródłowego, a interpretacje są wyraźnie zaznaczone zwykłym zdaniem?
+9. Czy zacząłem od razu od treści, bez tytułu i komentarzy?
+
+Teraz streść tekst źródłowy, który znajduje się poniżej.
