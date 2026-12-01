@@ -68,14 +68,14 @@ class AppWindow(SingleWindow):
     ):
         super().__init__()
         self._models = models
-        self._state = state
-        self._on_action = on_action
-        self._selects = selects
+        self.__state = state
+        self.__on_action = on_action
+        self.__selects = selects
         self._voice = voice
 
     def _create_window(self) -> None:
         self._is_open = True
-        selects = self._selects()
+        selects = self.__selects()
         win = ctk.CTk()
         self._window = win
         setup_window(win, "AIToys", 620, 400)
@@ -93,7 +93,7 @@ class AppWindow(SingleWindow):
             status.pack(side="left", fill="x", expand=True, padx=8)
             widget = ctk.CTkButton(
                 row, text="Load", width=96, height=32, font=text,
-                command=lambda name=model.name: self._toggle(name),
+                command=lambda name=model.name: self.__toggle(name),
             )
             widget.pack(side="left", padx=(0, 10))
             rows.append((model, status, widget))
@@ -107,7 +107,7 @@ class AppWindow(SingleWindow):
         if self._voice:
             section(content, "Voice")
             voice_menu = dropdown(
-                content, "Read aloud with", self._voice_values(), AUTO_VOICE, self._pick_voice, label,
+                content, "Read aloud with", self.__voice_values(), AUTO_VOICE, self.__pick_voice, label,
             )
             buttons = ctk.CTkFrame(content, fg_color=BG)
             buttons.pack(fill="x", pady=(0, 8))
@@ -121,7 +121,7 @@ class AppWindow(SingleWindow):
 
         def refresh() -> None:
             for model, status, widget in rows:
-                state = self._state(model.name)
+                state = self.__state(model.name)
                 kind = state_kind(state)
                 status.configure(text=state, text_color=STATE_COLORS[state_kind(state)])
                 loaded = kind == "loaded"
@@ -134,7 +134,7 @@ class AppWindow(SingleWindow):
                     hover_color="#5a5a7a" if loaded else "#a8c8ff",
                 )
             if voice_menu is not None:
-                voice_menu.configure(values=self._voice_values())
+                voice_menu.configure(values=self.__voice_values())
                 voice_menu.set(self._voice.current() or AUTO_VOICE)
             win.after(1000, refresh)
 
@@ -143,10 +143,10 @@ class AppWindow(SingleWindow):
         refresh()
         win.mainloop()
 
-    def _voice_values(self) -> List[str]:
+    def __voice_values(self) -> List[str]:
         return [AUTO_VOICE, *self._voice.names()]
 
-    def _pick_voice(self, name: str) -> None:
+    def __pick_voice(self, name: str) -> None:
         self._voice.select(None if name == AUTO_VOICE else name)
 
     def _delete_voice(self) -> None:
@@ -154,8 +154,8 @@ class AppWindow(SingleWindow):
         if name and messagebox.askyesno("AIToys", f'Delete the voice "{name}"?', parent=self._window):
             self._voice.delete(name)
 
-    def _toggle(self, name: str) -> None:
-        action = "unload" if state_kind(self._state(name)) == "loaded" else "load"
+    def __toggle(self, name: str) -> None:
+        action = "unload" if state_kind(self.__state(name)) == "loaded" else "load"
         model = next(m for m in self._models if m.name == name)
         if getattr(model, action) is not None:
-            self._on_action(name, action)
+            self.__on_action(name, action)

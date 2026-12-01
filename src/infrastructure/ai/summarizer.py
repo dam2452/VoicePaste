@@ -58,32 +58,32 @@ class FallbackSummarizerBackend(SummarizerBackend):
         build_fallback: Callable[[], SummarizerBackend],
         prepare: Optional[Callable[[], bool]] = None,
     ):
-        self._primary = primary
-        self._build_fallback = build_fallback
+        self.__primary = primary
+        self.__build_fallback = build_fallback
         self._prepare = prepare
         self._fallback: Optional[SummarizerBackend] = None
-        self._primary_skipped_until = 0.0
+        self.__primary_skipped_until = 0.0
 
     def summarize(self, text: str, system_prompt: str) -> str:
-        if time.time() < self._primary_skipped_until:
+        if time.time() < self.__primary_skipped_until:
             log.info("Summarization API skipped after a recent failure - using the local model")
-            return self._summarize_locally(text, system_prompt)
+            return self.__summarize_locally(text, system_prompt)
         try:
-            return self._primary.summarize(text, system_prompt)
+            return self.__primary.summarize(text, system_prompt)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             reason = _short_reason(exc)
         if self._prepare and _attempt(self._prepare):
             try:
-                return self._primary.summarize(text, system_prompt)
+                return self.__primary.summarize(text, system_prompt)
             except Exception as exc:  # pylint: disable=broad-exception-caught
                 reason = _short_reason(exc)
-        self._primary_skipped_until = time.time() + _PRIMARY_RETRY_AFTER
+        self.__primary_skipped_until = time.time() + _PRIMARY_RETRY_AFTER
         log.warn(f"Summarization API unavailable ({reason}) - using the local model")
-        return self._summarize_locally(text, system_prompt)
+        return self.__summarize_locally(text, system_prompt)
 
-    def _summarize_locally(self, text: str, system_prompt: str) -> str:
+    def __summarize_locally(self, text: str, system_prompt: str) -> str:
         if self._fallback is None:
-            self._fallback = self._build_fallback()
+            self._fallback = self.__build_fallback()
         return self._fallback.summarize(text, system_prompt)
 
 
@@ -119,11 +119,11 @@ class GeminiSummarizerBackend(SummarizerBackend):
 
 
 class Summarizer:
-    _DEFAULT_PROMPT = "Summarize the following text concisely, preserving key information."
+    __DEFAULT_PROMPT = "Summarize the following text concisely, preserving key information."
 
     def __init__(self) -> None:
         self._backend: Optional[SummarizerBackend] = None
-        self._system_prompt = self._DEFAULT_PROMPT
+        self._system_prompt = self.__DEFAULT_PROMPT
 
     def set_backend(self, backend: SummarizerBackend) -> None:
         self._backend = backend

@@ -8,9 +8,9 @@ from typing import (
 )
 
 from src import log
+from src.application.services.speech_preparer import SpeechPreparer
 from src.application.services.tts_audio_cache import TTSAudioCache
 from src.infrastructure.system.audio_encoder import AudioEncoder
-from src.infrastructure.system.speech_text import clipboard_text, to_speech_text
 from src.core.interfaces import (
     IAppNotifier,
     IClipboard,
@@ -34,28 +34,28 @@ class GenerateAudioFileUseCase:
         audio_cache: Optional[TTSAudioCache] = None,
         output_dir: Optional[Path] = None,
         encoder: Optional[AudioEncoder] = None,
+        preparer: Optional[SpeechPreparer] = None,
     ) -> None:
         self._clipboard = clipboard
         self._tts = tts
         self._notifier = notifier
         self._audio_cache = audio_cache
         self._output_dir = output_dir or Path(tempfile.gettempdir()) / 'aitoys_audio'
-        self._encoder = encoder
+        self.__encoder = encoder
+        self._preparer = preparer or SpeechPreparer()
 
     def execute(self) -> None:
-        original = clipboard_text(self._clipboard)
-        if not original.strip():
-            log.warn("Clipboard is empty")
+        pair = self._preparer.from_clipboard(self._clipboard, self._notifier.update_status)
+        if pair is None:
             return
-        text = to_speech_text(original)
+        text = pair[1]
         if not text:
-            log.warn("Nothing to read aloud in this text")
             return
 
         try:
             self._notifier.update_status("processing")
             audio_bytes, ext = self._generate(text)
-            path = self._save(text, *self._encode(audio_bytes, ext))
+            path = self._save(text, *self.__encode(audio_bytes, ext))
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"Audio file error: {e}")
             self._notifier.update_status("idle")
@@ -79,8 +79,8 @@ class GenerateAudioFileUseCase:
             self._audio_cache.put(key, audio_bytes, ext)
         return audio_bytes, ext
 
-    def _encode(self, audio_bytes: bytes, ext: str) -> Tuple[bytes, str]:
-        return self._encoder.encode(audio_bytes, ext) if self._encoder else (audio_bytes, ext)
+    def __encode(self, audio_bytes: bytes, ext: str) -> Tuple[bytes, str]:
+        return self.__encoder.encode(audio_bytes, ext) if self.__encoder else (audio_bytes, ext)
 
     def _save(self, text: str, audio_bytes: bytes, ext: str) -> Path:
         self._output_dir.mkdir(parents=True, exist_ok=True)

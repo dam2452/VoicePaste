@@ -36,9 +36,9 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
         self.preload_thread: Optional[threading.Thread] = None
         self.is_preloading = False
         self.gpu_profile = gpu_profile
-        self._set_quality_params()
+        self.__set_quality_params()
 
-    def _set_quality_params(self) -> None:
+    def __set_quality_params(self) -> None:
         if self.gpu_profile == "high_end":
             self.beam_size = 10
             self.patience = 1.5
@@ -55,7 +55,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
             log.error(f"Invalid GPU profile: {profile}. Use 'standard' or 'high_end'")
             return
         self.gpu_profile = profile
-        self._set_quality_params()
+        self.__set_quality_params()
         if profile == "high_end":
             log.model(f"GPU profile: [bold]high_end[/bold]  beam={self.beam_size} patience={self.patience} (RTX 3090+)")
         else:
@@ -104,7 +104,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
             self._move_to_gpu()
 
         self.last_used_time = time.time()
-        self._cancel_all_timers()
+        self.__cancel_all_timers()
 
         samples = audio.data
         log.model(f"Transcribing [dim]{len(samples)} samples ({len(samples)/16000:.1f}s)[/dim]...")
@@ -141,7 +141,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
         if self.model is None:
             log.model("Preloading model to VRAM during recording...")
             self.is_preloading = True
-            self.preload_thread = threading.Thread(target=self._preload_worker, daemon=True)
+            self.preload_thread = threading.Thread(target=self.__preload_worker, daemon=True)
             self.preload_thread.start()
         elif self.current_device == "cpu" and self.preferred_device == "cuda":
             log.model("Moving model to VRAM during recording...")
@@ -159,7 +159,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
                 log.model("Model unloaded")
 
     def shutdown(self) -> None:
-        self._cancel_all_timers()
+        self.__cancel_all_timers()
         if self.preload_thread is not None and self.preload_thread.is_alive():
             self.preload_thread.join(timeout=5)
         self.unload_model()
@@ -190,7 +190,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
                     self.current_device = "cpu"
 
     def _schedule_memory_management(self) -> None:
-        self._cancel_all_timers()
+        self.__cancel_all_timers()
         if self.current_device == "cuda":
             self.ram_timer = threading.Timer(self.move_to_ram_after_seconds, self._auto_move_to_ram)
             self.ram_timer.daemon = True
@@ -200,7 +200,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
             self.disk_timer.daemon = True
             self.disk_timer.start()
 
-    def _cancel_all_timers(self) -> None:
+    def __cancel_all_timers(self) -> None:
         if self.ram_timer is not None:
             self.ram_timer.cancel()
             self.ram_timer = None
@@ -219,7 +219,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
         if not self.keep_model_loaded:
             self.unload_model()
 
-    def _preload_worker(self) -> None:
+    def __preload_worker(self) -> None:
         try:
             self.load_model()
         finally:

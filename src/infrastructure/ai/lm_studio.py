@@ -87,7 +87,7 @@ class LmStudioClient:
                 self._run([lms, "server", "start"], _START_TIMEOUT)
             except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
                 log.warn(f"lms server start failed: {str(exc)[:120]}")
-            if self._wait_for_server(_START_TIMEOUT):
+            if self.__wait_for_server(_START_TIMEOUT):
                 return True
         exe = _studio_exe()
         if not exe:
@@ -100,23 +100,23 @@ class LmStudioClient:
         except OSError as exc:
             log.error(f"Could not start LM Studio: {exc}")
             return False
-        return self._wait_for_server(_START_TIMEOUT)
+        return self.__wait_for_server(_START_TIMEOUT)
 
     def load(self, model_id: str) -> None:
         if not self.ensure_server():
             raise RuntimeError("LM Studio did not start")
-        self._run([self._lms(), "load", model_id, "--yes"], _LOAD_TIMEOUT)
+        self._run([self.__lms(), "load", model_id, "--yes"], _LOAD_TIMEOUT)
 
     def unload(self, model_id: str) -> None:
-        self._run([self._lms(), "unload", model_id], _LOAD_TIMEOUT)
+        self._run([self.__lms(), "unload", model_id], _LOAD_TIMEOUT)
 
-    def _lms(self) -> str:
+    def __lms(self) -> str:
         lms = _lms_path()
         if not lms:
             raise RuntimeError("lms command not found - install the LM Studio CLI or add its bin folder to PATH")
         return lms
 
-    def _wait_for_server(self, timeout: int) -> bool:
+    def __wait_for_server(self, timeout: int) -> bool:
         deadline = time.time() + timeout
         while time.time() < deadline:
             if self.is_running():

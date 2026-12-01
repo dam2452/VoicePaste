@@ -14,7 +14,7 @@ from src.core.dtos import CacheEntry
 
 class TranscriptionCacheManager:
     _TTL = 86400
-    _CACHE_FILE = Path.home() / '.aitoys_cache.json'
+    __CACHE_FILE = Path.home() / '.aitoys_cache.json'
 
     def __init__(self) -> None:
         self._cache: Dict[str, CacheEntry] = {}
@@ -76,9 +76,9 @@ class TranscriptionCacheManager:
 
     def _load(self) -> None:
         try:
-            if not self._CACHE_FILE.exists():
+            if not self.__CACHE_FILE.exists():
                 return
-            with open(self._CACHE_FILE, 'r', encoding='utf-8') as f:
+            with open(self.__CACHE_FILE, 'r', encoding='utf-8') as f:
                 data = json.load(f)
             current_time = time.time()
             for key, value in data.items():
@@ -112,7 +112,7 @@ class TranscriptionCacheManager:
                 }
                 for key, e in self._cache.items()
             }
-            with open(self._CACHE_FILE, 'w', encoding='utf-8') as f:
+            with open(self.__CACHE_FILE, 'w', encoding='utf-8') as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"Failed to save cache: {e}")

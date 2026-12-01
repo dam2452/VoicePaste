@@ -42,19 +42,19 @@ class VoiceDialog(SingleWindow):
         on_saved: Callable[[str], None] = lambda _name: None,
     ) -> None:
         super().__init__()
-        self._voices = voices
-        self._on_save = on_save
-        self._on_saved = on_saved
-        self._recorded: Optional[str] = None
+        self.__voices = voices
+        self.__on_save = on_save
+        self.__on_saved = on_saved
+        self.__recorded: Optional[str] = None
         self._stream = None
-        self._frames = []
-        self._timer = None
+        self.__frames = []
+        self.__timer = None
         self._rate = 48000
-        self._record_btn = None
-        self._audio_status = None
+        self.__record_btn = None
+        self.__audio_status = None
 
     def _on_close(self) -> None:
-        self._stop_recording(save=False)
+        self.__stop_recording(save=False)
         super()._on_close()
 
     def _create_window(self) -> None:
@@ -79,11 +79,11 @@ class VoiceDialog(SingleWindow):
 
         ctk.CTkLabel(content, text="Reference audio", font=label, text_color=DIM, anchor="w").pack(fill="x")
         audio_row = card(content)
-        self._audio_status = ctk.CTkLabel(audio_row, text="No audio chosen", font=label, text_color=DIM, anchor="w")
-        self._audio_status.pack(side="left", fill="x", expand=True, padx=14, pady=12)
-        self._record_btn = button(audio_row, "Record", self._toggle_recording, text, width=96)
-        self._record_btn.pack(side="right", padx=(8, 0))
-        button(audio_row, "Choose file...", self._browse, text, width=116).pack(side="right")
+        self.__audio_status = ctk.CTkLabel(audio_row, text="No audio chosen", font=label, text_color=DIM, anchor="w")
+        self.__audio_status.pack(side="left", fill="x", expand=True, padx=14, pady=12)
+        self.__record_btn = button(audio_row, "Record", self.__toggle_recording, text, width=96)
+        self.__record_btn.pack(side="right", padx=(8, 0))
+        button(audio_row, "Choose file...", self.__browse, text, width=116).pack(side="right")
 
         ctk.CTkLabel(
             content, text="Reference text (what is said in the sample)", font=label, text_color=DIM, anchor="w",
@@ -103,22 +103,22 @@ class VoiceDialog(SingleWindow):
                 save_btn.configure(state="normal")
                 return
             status.configure(text=f"Voice saved: {saved}", text_color=SUCCESS)
-            self._on_saved(saved)
+            self.__on_saved(saved)
             win.after(900, self._on_close)
 
         def save() -> None:
             name = name_entry.get().strip()
             if not name:
                 status.configure(text="Give the voice a name.", text_color=ERROR)
-            elif not self._recorded:
+            elif not self.__recorded:
                 status.configure(text="Choose or record reference audio first.", text_color=ERROR)
-            elif name.lower() in (voice.lower() for voice in self._voices()):
+            elif name.lower() in (voice.lower() for voice in self.__voices()):
                 status.configure(text="A voice with this name already exists.", text_color=ERROR)
             else:
                 status.configure(text="Saving - this takes a moment...", text_color=DIM)
                 save_btn.configure(state="disabled")
                 threading.Thread(
-                    target=self._save, args=(name, self._recorded, ref_entry.get().strip(), report), daemon=True,
+                    target=self._save, args=(name, self.__recorded, ref_entry.get().strip(), report), daemon=True,
                 ).start()
 
         btn_row = ctk.CTkFrame(content, fg_color=BG)
@@ -139,55 +139,55 @@ class VoiceDialog(SingleWindow):
 
     def _save(self, name: str, audio: str, ref_text: str, report) -> None:
         try:
-            saved = self._on_save(name, audio, ref_text)
+            saved = self.__on_save(name, audio, ref_text)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             self._window.after(0, lambda: report(None, str(exc)))
         else:
             self._window.after(0, lambda: report(saved, None))
 
-    def _browse(self) -> None:
+    def __browse(self) -> None:
         path = filedialog.askopenfilename(
             title="Choose reference audio", parent=self._window,
             filetypes=[("Audio", "*.wav *.mp3 *.flac *.ogg *.m4a *.opus"), ("All files", "*.*")],
         )
         if path:
-            self._set_audio(path)
+            self.__set_audio(path)
 
-    def _set_audio(self, path: str) -> None:
-        self._recorded = path
-        self._audio_status.configure(text=Path(path).name, text_color=FG)
+    def __set_audio(self, path: str) -> None:
+        self.__recorded = path
+        self.__audio_status.configure(text=Path(path).name, text_color=FG)
 
-    def _toggle_recording(self) -> None:
+    def __toggle_recording(self) -> None:
         if self._stream is not None:
-            self._stop_recording(save=True)
+            self.__stop_recording(save=True)
             return
         try:
             import sounddevice as sd  # pylint: disable=import-outside-toplevel
 
-            device = self._input_device()
+            device = self.__input_device()
             self._rate = int(sd.query_devices(device)["default_samplerate"])
-            self._frames = []
+            self.__frames = []
             self._stream = sd.InputStream(
-                samplerate=self._rate, channels=1, dtype="int16", device=device, callback=self._collect,
+                samplerate=self._rate, channels=1, dtype="int16", device=device, callback=self.__collect,
             )
             self._stream.start()
         except Exception as exc:  # pylint: disable=broad-exception-caught
             self._stream = None
             messagebox.showerror("AIToys", f"Could not start the microphone:\n{exc}", parent=self._window)
             return
-        self._record_btn.configure(text="Stop", fg_color=ERROR, text_color=BG, hover_color="#f5a3b5")
-        self._audio_status.configure(
+        self.__record_btn.configure(text="Stop", fg_color=ERROR, text_color=BG, hover_color="#f5a3b5")
+        self.__audio_status.configure(
             text=f"Recording - speak now (stops after {MAX_RECORD_SECONDS} s)", text_color=ACCENT,
         )
-        self._timer = self._window.after(MAX_RECORD_SECONDS * 1000, lambda: self._stop_recording(save=True))
+        self.__timer = self._window.after(MAX_RECORD_SECONDS * 1000, lambda: self.__stop_recording(save=True))
 
-    def _collect(self, indata, _frames, _time_info, _status) -> None:
-        self._frames.append(indata.copy())
+    def __collect(self, indata, _frames, _time_info, _status) -> None:
+        self.__frames.append(indata.copy())
 
-    def _stop_recording(self, save: bool) -> None:
-        if self._timer is not None and self._window is not None:
-            self._window.after_cancel(self._timer)
-        self._timer = None
+    def __stop_recording(self, save: bool) -> None:
+        if self.__timer is not None and self._window is not None:
+            self._window.after_cancel(self.__timer)
+        self.__timer = None
         stream, self._stream = self._stream, None
         if stream is None:
             return
@@ -195,20 +195,20 @@ class VoiceDialog(SingleWindow):
         stream.close()
         if not save:
             return
-        self._record_btn.configure(text="Record", fg_color=SURFACE, text_color=FG, hover_color="#3a3a5c")
-        seconds = sum(len(frame) for frame in self._frames) / self._rate
+        self.__record_btn.configure(text="Record", fg_color=SURFACE, text_color=FG, hover_color="#3a3a5c")
+        seconds = sum(len(frame) for frame in self.__frames) / self._rate
         if seconds < MIN_RECORD_SECONDS:
-            self._audio_status.configure(text="Recording too short - say a full sentence", text_color=ERROR)
+            self.__audio_status.configure(text="Recording too short - say a full sentence", text_color=ERROR)
             return
         import numpy as np  # pylint: disable=import-outside-toplevel
         from scipy.io import wavfile  # pylint: disable=import-outside-toplevel
 
         path = os.path.join(tempfile.gettempdir(), "aitoys_voice_sample.wav")
-        wavfile.write(path, self._rate, np.concatenate(self._frames)[:, 0])
-        self._set_audio(path)
+        wavfile.write(path, self._rate, np.concatenate(self.__frames)[:, 0])
+        self.__set_audio(path)
 
     @staticmethod
-    def _input_device() -> Optional[int]:
+    def __input_device() -> Optional[int]:
         from src.infrastructure.system.audio_devices import AudioDeviceSettings  # pylint: disable=import-outside-toplevel
 
         return AudioDeviceSettings().index("input")

@@ -28,20 +28,20 @@ def _has_challenge(html: str) -> bool:
 
 class ArticleScraper:
     def __init__(self, enabled: bool = True) -> None:
-        self._enabled = enabled
+        self.__enabled = enabled
 
     @property
     def enabled(self) -> bool:
-        return self._enabled
+        return self.__enabled
 
     def fetch(self, url: str) -> Optional[ScrapedArticle]:
-        if not self._enabled:
+        if not self.__enabled:
             return None
-        html = self._fetch_html(url)
+        html = self.__fetch_html(url)
         return self._extract(html, url) if html else None
 
     @classmethod
-    def _fetch_html(cls, url: str) -> Optional[str]:
+    def __fetch_html(cls, url: str) -> Optional[str]:
         html = cls._load(url, solve=False)
         if html is not None and _has_challenge(html):
             log.model("Anti-bot challenge detected - solving it, this can take a minute or two")

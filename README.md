@@ -14,7 +14,6 @@ Voice-to-text application with real-time transcription, TTS playback, and automa
 - **Read aloud (TTS)** - Press Ctrl+Win+Alt+L to listen to clipboard content, press again to stop
 - **Audio file from text** - Press Ctrl+Win+Alt+A to turn clipboard text into an audio file ready to paste into a chat
 - **Summarize** - Press Ctrl+Win+Alt+S to summarize clipboard content via LLM
-- **Prepare text for speech** - Press Ctrl+Win+Alt+T to turn clipboard Markdown into text that reads well aloud (numbers, dates, amounts and abbreviations spelled out by the LLM) - the result goes back to the clipboard, then press Ctrl+Win+Alt+L to listen
 - **Batch processing** - Select and transcribe multiple files at once, each cached separately
 - **File Concatenator** - Press Ctrl+Win+Alt+K to concatenate source files for LLM context
 - **Real-time transcription** - Using OpenAI Whisper Turbo model
@@ -145,9 +144,8 @@ python main.py
 - Copy file(s) → `Ctrl+Win+Alt+K` → exactly those files are concatenated → text in clipboard
 - Copy folder path → `Ctrl+Win+Alt+K` opens the folder dialog
 - Copy any text → press `Ctrl+Win+Alt+S` → summary in clipboard
-- Copy any text → press `Ctrl+Win+Alt+L` → listen to it, press `Ctrl+Win+Alt+L` again to stop
-- Copy Markdown text → press `Ctrl+Win+Alt+T` → speech-ready text in clipboard → press `Ctrl+Win+Alt+L` to listen
-- Copy any text → press `Ctrl+Win+Alt+A` → audio file in clipboard → paste it into any chat with `Ctrl+V`
+- Copy any text → press `Ctrl+Win+Alt+L` → listen to it, press `Ctrl+Win+Alt+L` again to stop (the text is automatically prepared for speech: Markdown cleaned, numbers spelled out, abbreviations expanded by the LLM)
+- Copy any text → press `Ctrl+Win+Alt+A` → audio file in clipboard (same speech preparation) → paste it into any chat with `Ctrl+V`
 
 ## 🎯 Usage
 
@@ -357,7 +355,7 @@ Backends:
 
 **Markdown in clipboard:** If the clipboard holds Markdown (a `.md` file path, or text with Markdown syntax), it is rendered to plain sentences before speaking or saving - headings, lists, tables, links, code blocks and emoji never reach the TTS model. List items are read as sentences in one breath and table rows as `Column: value` sentences, because short lines one under another make the voice stumble.
 
-**Prepare text for speech (`Ctrl+Win+Alt+T`):** Renders Markdown to plain text, then writes every number as words in code (dates, times, amounts, percentages, versions, units; Polish and English), and only then asks the summarization LLM (`SUMM_BACKEND`, e.g. the local Gemma) to finish the text: abbreviations expanded, URLs dropped, list items turned into full sentences. The model must copy the spelled-out numbers unchanged; if it misspells a number word, the request is repeated. Acronyms and names stay as written. The instructions follow the language of each part of the text (`prompts/prepare_speech.txt` for Polish, `prompts/prepare_speech_en.txt` for everything else). The result replaces the clipboard content (cached for 7 days, keyed by the original text), so the next press of `Ctrl+Win+Alt+L` speaks the prepared text. Long texts are processed in chunks of about 6000 characters. If the LLM fails, the Markdown-cleaned text is used instead and a warning is logged.
+**Speech preparation (`Ctrl+Win+Alt+L` and `Ctrl+Win+Alt+A`):** Both speech actions render Markdown to plain text, then write every number as words in code (dates, times, amounts, percentages, versions, units; Polish and English), and only then ask the summarization LLM (`SUMM_BACKEND`, e.g. the local Gemma) to finish the text: abbreviations expanded, URLs dropped, list items turned into full sentences. The model must copy the spelled-out numbers unchanged; if it misspells a number word, the request is repeated. Acronyms and names stay as written. The instructions follow the language of each part of the text (`prompts/prepare_speech.txt` for Polish, `prompts/prepare_speech_en.txt` for everything else). The prepared text is kept out of the clipboard - it shows up in the log and is cached for 7 days (keyed by the original text). Long texts are processed in chunks of about 6000 characters. If the LLM fails, the Markdown-cleaned text is used instead and a warning is logged. Set `TTS_PREPARE=false` in `.env` to skip the LLM step.
 
 ### Summarize
 

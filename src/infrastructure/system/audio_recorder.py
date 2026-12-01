@@ -19,13 +19,13 @@ class AudioRecorder:
         self._audio_data = []
         self._stream = None
         self._lock = threading.Lock()
-        self._device_id = device_id if device_id is not None else self._find_input_device()
-        self.device_sample_rate = self._get_device_sample_rate()
+        self._device_id = device_id if device_id is not None else self.__find_input_device()
+        self.device_sample_rate = self.__get_device_sample_rate()
         log.audio_info(f"Native: {self.device_sample_rate} Hz -> Whisper: {self._target_sample_rate} Hz")
 
     def set_device(self, device_id: Optional[int]) -> None:
         self._device_id = device_id
-        self.device_sample_rate = self._get_device_sample_rate()
+        self.device_sample_rate = self.__get_device_sample_rate()
         info = self.get_device_info()
         log.audio_info(f"Microphone: {info['name']}" if info else "Microphone: none")
         log.audio_info(f"Native: {self.device_sample_rate} Hz -> Whisper: {self._target_sample_rate} Hz")
@@ -55,7 +55,7 @@ class AudioRecorder:
                 dtype="int16",
                 channels=1,
                 device=self._device_id,
-                callback=self._audio_callback,
+                callback=self.__audio_callback,
             )
             self._stream.start()
         except Exception as e:
@@ -89,13 +89,13 @@ class AudioRecorder:
 
         return AudioData(data=audio_float, sample_rate=self._target_sample_rate, source_name="microphone")
 
-    def _audio_callback(self, indata, frames, time_info, status):  # pylint: disable=unused-argument
+    def __audio_callback(self, indata, frames, time_info, status):  # pylint: disable=unused-argument
         if status:
             log.audio_info(f"Recording status: {status}")
         if self._is_recording:
             self._audio_data.append(bytes(indata))
 
-    def _find_input_device(self) -> Optional[int]:
+    def __find_input_device(self) -> Optional[int]:
         # pylint: disable=too-many-try-statements
         try:
             first_input = None
@@ -114,7 +114,7 @@ class AudioRecorder:
             log.error(f"Error finding input device: {e}")
             return None
 
-    def _get_device_sample_rate(self) -> int:
+    def __get_device_sample_rate(self) -> int:
         if self._device_id is None:
             return self._target_sample_rate
         try:

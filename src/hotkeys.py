@@ -15,7 +15,6 @@ KEYS = {
     "tts": "l",
     "summarize": "s",
     "audio_file": "a",
-    "prepare_speech": "t",
 }
 
 _MODIFIERS = {

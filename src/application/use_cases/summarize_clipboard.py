@@ -25,13 +25,13 @@ class SummarizeClipboardUseCase:
                 return
             log.info(f"Summarizing {len(text)} chars...")
             self._notifier.update_status("processing")
-            self._run_summary(text)
+            self.__run_summary(text)
             self._notifier.update_status("idle")
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"Summarization error: {e}")
             self._notifier.update_status("idle")
 
-    def _run_summary(self, text: str) -> None:
+    def __run_summary(self, text: str) -> None:
         summary = self._summarizer.summarize(text)
         if summary:
             self._clipboard.write_text(summary)

@@ -18,8 +18,8 @@ class ConcatenateFilesUseCase:
         open_dialog: Optional[Callable[[Optional[str]], None]] = None,
     ) -> None:
         self._clipboard = clipboard
-        self._concat_session = concat_session
-        self._open_dialog = open_dialog
+        self.__concat_session = concat_session
+        self.__open_dialog = open_dialog
 
     def execute(self) -> None:
         paths = [Path(p) for p in self._clipboard.read_file_paths()]
@@ -29,12 +29,12 @@ class ConcatenateFilesUseCase:
         folders = [p for p in paths if p.is_dir()]
         if folders:
             log.info(f"Folder detected - opening dialog: [dim]{folders[0]}[/dim]")
-            if self._open_dialog:
-                threading.Thread(target=self._open_dialog, args=(str(folders[0]),), daemon=True).start()
+            if self.__open_dialog:
+                threading.Thread(target=self.__open_dialog, args=(str(folders[0]),), daemon=True).start()
             return
         files = [p for p in paths if p.is_file()]
         if files:
-            log.info(self._concat_session.concat_paths(files))
+            log.info(self.__concat_session.concat_paths(files))
         elif self._clipboard.read_text().strip():
             log.warn("Clipboard has no file or folder path")
         else:

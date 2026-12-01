@@ -23,12 +23,12 @@ class ManagedModel(NamedTuple):
 
 class ModelManager:
     def __init__(self, can_unload: Optional[Callable[[], bool]] = None) -> None:
-        self._can_unload = can_unload or (lambda: True)
+        self.__can_unload = can_unload or (lambda: True)
         self._models: Dict[str, ManagedModel] = {}
         self._pending: Dict[str, str] = {}
         self._errors: Dict[str, str] = {}
         self._lock = threading.Lock()
-        self._action_lock = threading.Lock()
+        self.__action_lock = threading.Lock()
 
     def register(self, *models: ManagedModel) -> None:
         for model in models:
@@ -56,15 +56,15 @@ class ModelManager:
         func = getattr(model, action)
         if func is None:
             return False
-        if action == "unload" and not self._can_unload():
+        if action == "unload" and not self.__can_unload():
             log.warn(f"{model.name} is in use - wait until the current operation finishes")
             return False
-        if not self._mark(name, action):
+        if not self.__mark(name, action):
             return False
-        threading.Thread(target=self._execute, args=(model, func, action), daemon=True).start()
+        threading.Thread(target=self.__execute, args=(model, func, action), daemon=True).start()
         return True
 
-    def _mark(self, name: str, action: str) -> bool:
+    def __mark(self, name: str, action: str) -> bool:
         with self._lock:
             if name in self._pending:
                 return False
@@ -72,9 +72,9 @@ class ModelManager:
             self._errors.pop(name, None)
         return True
 
-    def _execute(self, model: ManagedModel, func: Callable[[], None], action: str) -> None:
+    def __execute(self, model: ManagedModel, func: Callable[[], None], action: str) -> None:
         try:
-            with self._action_lock:
+            with self.__action_lock:
                 func()
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"{model.name}: {action} failed: {e}")

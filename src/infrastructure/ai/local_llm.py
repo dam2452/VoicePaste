@@ -280,20 +280,20 @@ class LocalLlmBackend(SummarizerBackend):
         unload_after_seconds: int = 1800,
         device: str = "auto",
     ) -> None:
-        self._model_repo = model_repo
-        self._model_file = model_file
-        self._runtime_dir = Path(runtime_dir) if runtime_dir else _default_runtime_dir()
-        self._context = context
+        self.__model_repo = model_repo
+        self.__model_file = model_file
+        self.__runtime_dir = Path(runtime_dir) if runtime_dir else _default_runtime_dir()
+        self.__context = context
         self._unload_after_seconds = unload_after_seconds
-        self._device = device
+        self.__device = device
         self._proc: Optional[subprocess.Popen] = None
         self._port: Optional[int] = None
         self._lock = threading.Lock()
         self._unload_timer: Optional[threading.Timer] = None
-        atexit.register(self._release)
+        atexit.register(self.__release)
 
     def summarize(self, text: str, system_prompt: str) -> str:
-        port = self._ensure_server()
+        port = self.__ensure_server()
         try:
             return self._client(port).summarize(text, system_prompt)
         except requests.HTTPError as exc:
@@ -304,32 +304,32 @@ class LocalLlmBackend(SummarizerBackend):
 
     @property
     def model_name(self) -> str:
-        return self._model_file.split("-UD")[0].removesuffix("-it")
+        return self.__model_file.split("-UD")[0].removesuffix("-it")
 
     def is_loaded(self) -> bool:
         return self._proc is not None and self._proc.poll() is None and self._port is not None
 
     def load(self) -> None:
-        self._ensure_server()
+        self.__ensure_server()
         self._schedule_unload()
 
     def unload(self) -> None:
-        if self._release() is None:
+        if self.__release() is None:
             return
         log.model("Local LLM unloaded")
 
-    def _release(self) -> Optional[subprocess.Popen]:
+    def __release(self) -> Optional[subprocess.Popen]:
         with self._lock:
             ttl_timer.cancel(self._unload_timer)
             self._unload_timer = None
             proc, self._proc, self._port = self._proc, None, None
         if proc is not None and proc.poll() is None:
-            self._stop(proc)
+            self.__stop(proc)
             return proc
         return None
 
     @staticmethod
-    def _stop(proc: Optional[subprocess.Popen]) -> None:
+    def __stop(proc: Optional[subprocess.Popen]) -> None:
         if proc is None or proc.poll() is not None:
             return
         proc.kill()
@@ -338,19 +338,19 @@ class LocalLlmBackend(SummarizerBackend):
     def _client(self, port: int) -> OpenAICompatibleSummarizerBackend:
         return OpenAICompatibleSummarizerBackend(
             api_url=f"http://127.0.0.1:{port}/v1",
-            model=self._model_file,
+            model=self.__model_file,
             extra_payload={"chat_template_kwargs": {"enable_thinking": False}},
             timeout=_REQUEST_TIMEOUT,
         )
 
-    def _ensure_server(self) -> int:
+    def __ensure_server(self) -> int:
         with self._lock:
             if self._proc is not None and self._proc.poll() is None and self._port is not None:
                 ttl_timer.cancel(self._unload_timer)
                 self._unload_timer = None
                 return self._port
             self._proc, self._port = None, None
-            variants = ["gpu"] if sys.platform == "darwin" else _variants(self._device, _PLATFORMS[sys.platform])
+            variants = ["gpu"] if sys.platform == "darwin" else _variants(self.__device, _PLATFORMS[sys.platform])
             failure: Optional[Exception] = None
             for index, variant in enumerate(variants):
                 label = _LABELS.get(variant) or variant.replace("-", " ").upper()
@@ -361,7 +361,7 @@ class LocalLlmBackend(SummarizerBackend):
                     return self._port
                 except Exception as e:  # pylint: disable=broad-exception-caught
                     failure = e
-                    self._stop(self._proc)
+                    self.__stop(self._proc)
                     self._proc = None
                     log.error(f"Local LLM start on {label} failed: {e}")
             raise RuntimeError("Could not start the local LLM, see errors above") from failure
@@ -371,23 +371,23 @@ class LocalLlmBackend(SummarizerBackend):
         if platform is None:
             exe = _system_server()
         else:
-            exe = str(_install_runtime(self._runtime_dir, platform, variant))
-        model = _download_model(self._model_repo, self._model_file)
-        log.model(f"Loading [bold]{self._model_file}[/bold] on {label}...")
-        self._runtime_dir.mkdir(parents=True, exist_ok=True)
+            exe = str(_install_runtime(self.__runtime_dir, platform, variant))
+        model = _download_model(self.__model_repo, self.__model_file)
+        log.model(f"Loading [bold]{self.__model_file}[/bold] on {label}...")
+        self.__runtime_dir.mkdir(parents=True, exist_ok=True)
         port = _free_port()
-        command = [exe, "-m", model, "--jinja", "--no-mmproj", "-c", str(self._context), "-np", "1",
+        command = [exe, "-m", model, "--jinja", "--no-mmproj", "-c", str(self.__context), "-np", "1",
                    "--host", "127.0.0.1", "--port", str(port)]
         if variant != "cpu":
             command += ["-ngl", "99"]
-        with (self._runtime_dir / "llama-server.log").open("ab") as server_log:
+        with (self.__runtime_dir / "llama-server.log").open("ab") as server_log:
             self._proc = _spawn(command, stdout=server_log, stderr=subprocess.STDOUT, cwd=str(Path(exe).parent), **_popen_options())
         _kill_with_parent(self._proc)
         deadline = time.time() + _START_TIMEOUT
         while time.time() < deadline:
             if self._proc.poll() is not None:
                 raise RuntimeError(
-                    f"llama-server exited with code {self._proc.returncode}, see {self._runtime_dir / 'llama-server.log'}"
+                    f"llama-server exited with code {self._proc.returncode}, see {self.__runtime_dir / 'llama-server.log'}"
                 )
             if _is_healthy(port):
                 self._port = port

@@ -23,7 +23,7 @@ class TranscribeFileUseCase:
         notifier: IAppNotifier,
     ) -> None:
         self._clipboard = clipboard
-        self._processor = processor
+        self.__processor = processor
         self._transcriber = transcriber
         self._cache = cache
         self._notifier = notifier
@@ -36,7 +36,7 @@ class TranscribeFileUseCase:
                 log.warn("Clipboard does not contain a file path")
                 return
 
-            valid = [fp for fp in file_paths if self._processor.is_valid_path(fp)]
+            valid = [fp for fp in file_paths if self.__processor.is_valid_path(fp)]
             if not valid:
                 log.warn("No supported audio/video files in clipboard")
                 return
@@ -45,10 +45,10 @@ class TranscribeFileUseCase:
             log.info(f"Found [cyan]{total}[/cyan] file(s) to process")
             self._notifier.update_status("processing")
 
-            results = self._process_all(valid)
+            results = self.__process_all(valid)
 
             if results:
-                final_text = results[0] if len(results) == 1 else self._merge(results)
+                final_text = results[0] if len(results) == 1 else self.__merge(results)
                 self._clipboard.write_text(final_text)
                 log.clip(f"{len(results)} transcription(s) copied to clipboard")
             else:
@@ -60,7 +60,7 @@ class TranscribeFileUseCase:
             log.error(f"File transcription error: {e}")
             self._notifier.update_status("idle")
 
-    def _process_all(self, file_paths: List[str]) -> List[str]:
+    def __process_all(self, file_paths: List[str]) -> List[str]:
         results = []
         total = len(file_paths)
         for idx, file_path in enumerate(file_paths, 1):
@@ -71,7 +71,7 @@ class TranscribeFileUseCase:
                 continue
 
             log.info(f"[{idx}/{total}] Processing: [dim]{Path(file_path).name}[/dim]")
-            audio = self._processor.process(file_path)
+            audio = self.__processor.process(file_path)
             if not audio:
                 log.error(f"Failed to process: {Path(file_path).name}")
                 continue
@@ -93,5 +93,5 @@ class TranscribeFileUseCase:
         return results
 
     @staticmethod
-    def _merge(transcriptions: List[str]) -> str:
+    def __merge(transcriptions: List[str]) -> str:
         return "\n\n".join(transcriptions)

@@ -4,6 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from src.application.services.speech_preparer import SpeechPreparer
 from src.application.use_cases.generate_audio_file import (
     GenerateAudioFileUseCase,
     _slug,
@@ -33,7 +34,7 @@ class FakeCache:
         return path
 
 
-def _use_case(tmp_path, text=TEXT, cache=None, write_ok=True, encoder=None):
+def _use_case(tmp_path, text=TEXT, cache=None, write_ok=True, encoder=None, preparer=None):
     clipboard = Mock()
     clipboard.read_text.return_value = text
     clipboard.read_file_paths.return_value = []
@@ -44,6 +45,7 @@ def _use_case(tmp_path, text=TEXT, cache=None, write_ok=True, encoder=None):
     output_dir = tmp_path / "out"
     use_case = GenerateAudioFileUseCase(
         clipboard, tts, notifier, audio_cache=cache, output_dir=output_dir, encoder=encoder,
+        preparer=preparer,
     )
     return use_case, clipboard, tts, notifier, output_dir
 
@@ -164,6 +166,22 @@ def test_markdown_is_cleaned_before_speaking(tmp_path):
 
     tts.generate.assert_called_once_with("Title.\nSome bold text with code.")
     assert _only_file(output_dir).name.startswith("Title-Some-bold-text-with-code_")
+
+
+def test_normalizer_prepared_text_is_used_for_the_audio_file(tmp_path):
+    normalizer = Mock()
+    normalizer.normalize.return_value = "Prepared sentence."
+    speech_cache = Mock()
+    speech_cache.get.return_value = None
+    preparer = SpeechPreparer(normalizer, speech_cache)
+    use_case, _, tts, _, output_dir = _use_case(tmp_path, text=MARKDOWN, preparer=preparer)
+
+    use_case.execute()
+
+    normalizer.normalize.assert_called_once_with("Title.\nSome bold text with code.")
+    tts.generate.assert_called_once_with("Prepared sentence.")
+    speech_cache.put.assert_called_once_with(MARKDOWN, "Prepared sentence.")
+    assert _only_file(output_dir).name.startswith("Prepared-sentence_")
 
 
 def test_markdown_file_in_clipboard_is_read(tmp_path):

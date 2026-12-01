@@ -30,8 +30,8 @@ class OmniVoiceLocalBackend:
         self._num_step = num_step
         self._speed = speed
         self._unload_after_seconds = unload_after_seconds
-        self._library = library or VoiceLibrary()
-        self._transcribe = transcribe
+        self.__library = library or VoiceLibrary()
+        self.__transcribe = transcribe
         self._model = None
         self._lock = threading.Lock()
         self._unload_timer: Optional[threading.Timer] = None
@@ -44,13 +44,13 @@ class OmniVoiceLocalBackend:
         return ".wav"
 
     def voices(self) -> List[str]:
-        return self._library.names()
+        return self.__library.names()
 
     def selected_voice(self) -> Optional[str]:
-        return self._library.selected()
+        return self.__library.selected()
 
     def select_voice(self, name: Optional[str]) -> None:
-        self._library.select(name)
+        self.__library.select(name)
         log.model(f"TTS voice: [bold]{name or 'auto'}[/bold]")
 
     def set_speed(self, speed: Optional[float]) -> None:
@@ -60,25 +60,25 @@ class OmniVoiceLocalBackend:
         self._num_step = num_step
 
     def cache_profile(self) -> str:
-        return f"speed={self._speed}|voice={self._library.selected()}|steps={self._num_step}"
+        return f"speed={self._speed}|voice={self.__library.selected()}|steps={self._num_step}"
 
     def create_voice(self, name: str, audio_path: str, ref_text: str = "") -> str:
         with self._lock:
             model = self._model
-            self._cancel_unload_timer()
+            self.__cancel_unload_timer()
         if model is None:
             model = self._load()
-        text = ref_text.strip() or self._transcribe_reference(audio_path)
+        text = ref_text.strip() or self.__transcribe_reference(audio_path)
         prompt = model.create_voice_clone_prompt(audio_path, ref_text=text)
-        voice = self._library.add(name, prompt.ref_text, prompt.save)
+        voice = self.__library.add(name, prompt.ref_text, prompt.save)
         log.model(f"Voice saved: [bold]{voice.name}[/bold] ({len(prompt.ref_text)} chars ref text)")
         self._schedule_unload()
         return voice.name
 
-    def _transcribe_reference(self, audio_path: str) -> str:
-        if self._transcribe is None:
+    def __transcribe_reference(self, audio_path: str) -> str:
+        if self.__transcribe is None:
             return None
-        text = self._transcribe(self._reference_segment(audio_path)).strip()
+        text = self.__transcribe(self._reference_segment(audio_path)).strip()
         if not text:
             raise RuntimeError("Could not transcribe the sample - type the reference text yourself")
         return text
@@ -96,7 +96,7 @@ class OmniVoiceLocalBackend:
         return path
 
     def delete_voice(self, name: str) -> None:
-        self._library.delete(name)
+        self.__library.delete(name)
         log.model(f"Voice deleted: {name}")
 
     def is_loaded(self) -> bool:
@@ -109,7 +109,7 @@ class OmniVoiceLocalBackend:
 
     def unload(self) -> None:
         with self._lock:
-            self._cancel_unload_timer()
+            self.__cancel_unload_timer()
             if self._model is None:
                 return
             log.model("Unloading OmniVoice from memory...")
@@ -120,11 +120,11 @@ class OmniVoiceLocalBackend:
     def _generate(self, text: str) -> np.ndarray:
         with self._lock:
             model = self._model
-            self._cancel_unload_timer()
-            voice = self._library.get(self._library.selected() or "")
+            self.__cancel_unload_timer()
+            voice = self.__library.get(self.__library.selected() or "")
         if model is None:
             model = self._load()
-        prompt = self._voice_prompt(voice) if voice is not None else None
+        prompt = self.__voice_prompt(voice) if voice is not None else None
         try:
             kwargs = {"text": text, "num_step": self._num_step}
             if self._speed is not None:
@@ -136,10 +136,10 @@ class OmniVoiceLocalBackend:
             self._schedule_unload()
         return audio
 
-    def _voice_prompt(self, voice):
+    def __voice_prompt(self, voice):
         from omnivoice import VoiceClonePrompt  # pylint: disable=import-outside-toplevel
 
-        return VoiceClonePrompt.load(self._library.path(voice))
+        return VoiceClonePrompt.load(self.__library.path(voice))
 
     def _load(self):
         with self._lock:
@@ -167,12 +167,12 @@ class OmniVoiceLocalBackend:
 
     def _schedule_unload(self) -> None:
         with self._lock:
-            self._cancel_unload_timer()
+            self.__cancel_unload_timer()
             self._unload_timer = threading.Timer(self._unload_after_seconds, self.unload)
             self._unload_timer.daemon = True
             self._unload_timer.start()
 
-    def _cancel_unload_timer(self) -> None:
+    def __cancel_unload_timer(self) -> None:
         if self._unload_timer is not None:
             self._unload_timer.cancel()
             self._unload_timer = None

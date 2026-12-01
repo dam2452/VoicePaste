@@ -33,10 +33,10 @@ class HistoryWindow(SingleWindow):
         copy_from_history: Callable[[str], bool],
         delete_from_history: Callable[[str], bool],
     ):
-        self._get_history = get_history
-        self._copy_from_history = copy_from_history
+        self.__get_history = get_history
+        self.__copy_from_history = copy_from_history
         super().__init__()
-        self._delete_from_history = delete_from_history
+        self.__delete_from_history = delete_from_history
 
     def _create_window(self) -> None:  # pylint: disable=too-many-locals,too-many-statements
         self._is_open = True
@@ -89,7 +89,7 @@ class HistoryWindow(SingleWindow):
 
         def _load() -> None:
             all_items.clear()
-            all_items.extend(self._get_history())
+            all_items.extend(self.__get_history())
             _apply_filters()
 
         ctk.CTkButton(
@@ -180,7 +180,7 @@ class HistoryWindow(SingleWindow):
             _apply_filters()
 
         def _copy_key(key: str) -> None:
-            self._copy_from_history(key)
+            self.__copy_from_history(key)
             status_label.configure(text="Copied to clipboard.", text_color=SUCCESS)
             win.after(2000, lambda: status_label.configure(text="", text_color=DIM))
 
@@ -217,7 +217,7 @@ class HistoryWindow(SingleWindow):
                 "Confirm Delete",
                 "Delete this transcription?\nThis cannot be undone.",
             ):
-                self._delete_from_history(selected_key["value"])
+                self.__delete_from_history(selected_key["value"])
                 selected_key["value"] = None
                 _load()
 

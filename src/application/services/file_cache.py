@@ -26,12 +26,12 @@ class TtlFileCache:
         self._index: Dict[str, float] = {}
         self._lock = threading.Lock()
         self._cleanup_timer: Optional[threading.Timer] = None
-        self._profile = profile or (lambda: "")
+        self.__profile = profile or (lambda: "")
         self._CACHE_DIR.mkdir(exist_ok=True)
-        self._load_index()
+        self.__load_index()
 
     def _key(self, text: str) -> str:
-        profile = self._profile()
+        profile = self.__profile()
         return hashlib.sha256((f"{profile}\n{text}" if profile else text).encode('utf-8')).hexdigest()
 
     def get(self, text: str, default: Optional[Any] = None) -> Any:
@@ -41,9 +41,9 @@ class TtlFileCache:
             if stamp is None:
                 return default
             if time.time() - stamp >= self._TTL:
-                self._evict(key)
+                self.__evict(key)
                 return default
-            path = self._first(key)
+            path = self.__first(key)
             if path is None:
                 del self._index[key]
                 self._save_index()
@@ -64,7 +64,7 @@ class TtlFileCache:
     def shutdown(self) -> None:
         ttl_timer.cancel(self._cleanup_timer)
 
-    def _first(self, key: str) -> Optional[Path]:
+    def __first(self, key: str) -> Optional[Path]:
         return next(iter(path for path in self._CACHE_DIR.glob(f"{key}.*") if path.is_file()), None)
 
     @staticmethod
@@ -75,9 +75,9 @@ class TtlFileCache:
     def _write(path: Path, value: Any) -> None:
         raise NotImplementedError
 
-    def _evict(self, key: str) -> None:
+    def __evict(self, key: str) -> None:
         for path in self._CACHE_DIR.glob(f"{key}.*"):
-            self._remove(path)
+            self.__remove(path)
         if key in self._index:
             del self._index[key]
         self._save_index()
@@ -90,12 +90,12 @@ class TtlFileCache:
             now = time.time()
             expired = [k for k, ts in self._index.items() if now - ts >= self._TTL]
             for key in expired:
-                self._evict(key)
+                self.__evict(key)
                 log.info(f"{self._LABEL} cache expired: [dim]{key[:12]}...[/dim]")
         if self._index:
             self._schedule_cleanup()
 
-    def _load_index(self) -> None:
+    def __load_index(self) -> None:
         try:
             if not self._INDEX_FILE.exists():
                 return
@@ -104,14 +104,14 @@ class TtlFileCache:
             self._index = {k: ts for k, ts in data.items() if now - ts < self._TTL}
             for path in self._CACHE_DIR.iterdir():
                 if path != self._INDEX_FILE and path.stem not in self._index:
-                    self._remove(path)
+                    self.__remove(path)
             if self._index:
                 log.info(f"{self._LABEL} cache: [cyan]{len(self._index)}[/cyan] cached {self._NOUN}(s)")
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"Failed to load {self._LABEL.lower()} cache index: {e}")
 
     @staticmethod
-    def _remove(path: Path) -> None:
+    def __remove(path: Path) -> None:
         try:
             path.unlink(missing_ok=True)
         except OSError:

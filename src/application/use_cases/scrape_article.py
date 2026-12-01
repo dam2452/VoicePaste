@@ -18,7 +18,7 @@ class ScrapeArticleUseCase:
         notifier: IAppNotifier,
     ) -> None:
         self._clipboard = clipboard
-        self._scraper = scraper
+        self.__scraper = scraper
         self._cache = cache
         self._notifier = notifier
 
@@ -39,7 +39,7 @@ class ScrapeArticleUseCase:
             log.info(f"Article: [dim]{url}[/dim]")
             self._notifier.update_status("downloading")
 
-            article = self._scraper.fetch(url)
+            article = self.__scraper.fetch(url)
             if not article or len(article.text) < 200:
                 log.warn("No readable article on this page")
                 self._notifier.update_status("idle")

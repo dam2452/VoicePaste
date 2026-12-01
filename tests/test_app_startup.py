@@ -40,10 +40,9 @@ def test_app_wires_every_action_and_shuts_down_cleanly(monkeypatch, tmp_path, ba
     tray = _boot(monkeypatch, tmp_path, backend)
 
     speech = [str(item.text) for item in next(item for item in tray._menu() if str(item.text) == "Speech").submenu]
-    assert any(text.startswith("Prepare clipboard text for speech") for text in speech)
+    assert all(not text.startswith("Prepare clipboard text for speech") for text in speech)
     assert any(text == "Speech speed" for text in speech) is speed_menu
     assert any(text == "Speech quality" for text in speech) is speed_menu
-    assert callable(tray.on_prepare_speech)
     assert (tray.on_set_speed is not None) is speed_menu
     assert (tray.on_set_quality is not None) is speed_menu
     assert tray.get_speed() == "1.0" if speed_menu else tray.get_speed is None
@@ -79,6 +78,27 @@ def test_quality_defaults_to_high_and_can_be_persisted(monkeypatch, tmp_path):
     assert app_settings.get("tts_quality") == "low"
     monkeypatch.setenv("TTS_QUALITY", "low")
     assert main._num_step() == 32
+
+
+def test_tts_preparation_can_be_disabled_from_env(monkeypatch, tmp_path):
+    received = []
+    real_cls = main.ProcessTTSUseCase
+
+    class Spy(real_cls):
+        def __init__(self, *args, **kwargs):
+            received.append(kwargs)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(main, "ProcessTTSUseCase", Spy)
+    monkeypatch.setenv("TTS_PREPARE", "false")
+    _boot(monkeypatch, tmp_path, "omnivoice_local")
+
+    assert received[0]["preparer"]._normalizer is None
+
+    monkeypatch.setenv("TTS_PREPARE", "true")
+    _boot(monkeypatch, tmp_path, "omnivoice_local")
+
+    assert isinstance(received[1]["preparer"]._normalizer, main.SpeechNormalizer)
 
 
 def test_quality_and_explicit_num_step_read_from_env(monkeypatch):

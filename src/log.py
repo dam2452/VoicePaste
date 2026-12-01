@@ -88,7 +88,6 @@ def startup_banner() -> None:
         ("transcribe", "Transcribe link or media file from clipboard"),
         ("concat", "Concatenate files"),
         ("tts", "Read clipboard aloud / Stop"),
-        ("prepare_speech", "Clipboard text -> text ready to read aloud"),
         ("audio_file", "Clipboard text -> audio file in clipboard"),
         ("summarize", "Summarize clipboard"),
     ):

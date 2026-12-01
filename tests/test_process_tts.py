@@ -1,12 +1,13 @@
 from unittest.mock import Mock
 
+from src.application.services.speech_preparer import SpeechPreparer
 from src.application.use_cases.process_tts import ProcessTTSUseCase
 
 MARKDOWN = "# Title\n\nBody **text** with [a link](https://x.y).\n\n```python\nprint(1)\n```"
 CLEAN = "Title.\nBody text with a link."
 
 
-def _use_case(text, paths=None, summarizer=None, prompt="", pre_summarize=False, cache=None):
+def _use_case(text, paths=None, summarizer=None, prompt="", pre_summarize=False, cache=None, preparer=None):
     clipboard = Mock()
     clipboard.read_text.return_value = text
     clipboard.read_file_paths.return_value = list(paths or [])
@@ -16,6 +17,7 @@ def _use_case(text, paths=None, summarizer=None, prompt="", pre_summarize=False,
     use_case = ProcessTTSUseCase(
         clipboard=clipboard, tts=tts, notifier=notifier, summarizer=summarizer or Mock(),
         tts_system_prompt=prompt, pre_summarize=pre_summarize, audio_cache=cache,
+        preparer=preparer,
     )
     return use_case, tts, notifier
 
@@ -111,7 +113,7 @@ def test_with_cache_the_original_clipboard_text_is_the_cache_key(tmp_path):
     assert cache.keys == [("get", MARKDOWN), ("put", MARKDOWN)]
 
 
-def test_tts_prepares_text_with_the_normalizer_without_touching_the_clipboard():
+def test_tts_prepares_text_without_touching_the_clipboard():
     normalizer = Mock()
     normalizer.normalize.side_effect = lambda text: f"prepared: {text}"
     speech_cache = Mock()
@@ -124,7 +126,7 @@ def test_tts_prepares_text_with_the_normalizer_without_touching_the_clipboard():
     tts.is_speaking = False
     use_case = ProcessTTSUseCase(
         clipboard=clipboard, tts=tts, notifier=Mock(), summarizer=Mock(),
-        audio_cache=None, normalizer=normalizer, speech_cache=speech_cache,
+        audio_cache=None, preparer=SpeechPreparer(normalizer, speech_cache),
     )
 
     use_case.toggle()
@@ -145,9 +147,10 @@ def test_prepared_text_is_read_from_the_cache_and_failures_fall_back():
     clipboard.read_file_paths.return_value = []
     tts = Mock()
     tts.is_speaking = False
+    preparer = SpeechPreparer(normalizer, speech_cache)
     use_case = ProcessTTSUseCase(
         clipboard=clipboard, tts=tts, notifier=Mock(), summarizer=Mock(),
-        audio_cache=None, normalizer=normalizer, speech_cache=speech_cache,
+        audio_cache=None, preparer=preparer,
     )
 
     use_case.toggle()

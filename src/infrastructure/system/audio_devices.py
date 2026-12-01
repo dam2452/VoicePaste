@@ -68,13 +68,13 @@ class AudioDeviceSettings:
         key = CHANNELS[kind]
         name = self.saved(kind)
         if name is None:
-            if kind == "output" and not self._has_preferred(kind):
+            if kind == "output" and not self.__has_preferred(kind):
                 return None
             name = self.preferred(kind)
         if name is None:
             return None
         return next((i for i, info in self.devices(kind) if info["name"] == name and info[key] > 0), None)
 
-    def _has_preferred(self, kind: str) -> bool:
+    def __has_preferred(self, kind: str) -> bool:
         preferred = self.preferred(kind)
         return preferred is not None and PREFERRED.lower() in preferred.lower()

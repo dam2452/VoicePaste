@@ -51,84 +51,84 @@ class _SpokenText(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list = []
-        self._skipped = 0
-        self._depth = 0
-        self._tail = ""
-        self._cell: Optional[list] = None
+        self.__skipped = 0
+        self.__depth = 0
+        self.__tail = ""
+        self.__cell: Optional[list] = None
         self._row: list = []
-        self._header: list = []
+        self.__header: list = []
 
-    def _emit(self, text: str) -> None:
+    def __emit(self, text: str) -> None:
         self.parts.append(text)
-        self._tail = (self._tail + text)[-3:]
+        self.__tail = (self.__tail + text)[-3:]
 
-    def _close_sentence(self) -> None:
-        if not self._tail.strip() or self._tail.endswith("\n"):
+    def __close_sentence(self) -> None:
+        if not self.__tail.strip() or self.__tail.endswith("\n"):
             return
-        self._emit(" " if _COMPLETE.search(self._tail.rstrip()) else ". ")
+        self.__emit(" " if _COMPLETE.search(self.__tail.rstrip()) else ". ")
 
-    def _close_block(self) -> None:
-        if self._tail.strip():
-            self._emit("\n")
+    def __close_block(self) -> None:
+        if self.__tail.strip():
+            self.__emit("\n")
 
-    def _close_row(self) -> None:
+    def __close_row(self) -> None:
         row, self._row = self._row, []
         if not row:
             return
-        if not self._header and all(header for header, _text in row):
-            self._header = [text for _header, text in row]
+        if not self.__header and all(header for header, _text in row):
+            self.__header = [text for _header, text in row]
             return
         cells = [text for _header, text in row]
-        if self._header and len(cells) == len(self._header):
-            self._emit(", ".join(f"{name}: {value}" for name, value in zip(self._header, cells)))
+        if self.__header and len(cells) == len(self.__header):
+            self.__emit(", ".join(f"{name}: {value}" for name, value in zip(self.__header, cells)))
         else:
-            self._emit(", ".join(cells))
-        self._close_sentence()
+            self.__emit(", ".join(cells))
+        self.__close_sentence()
 
     def handle_starttag(self, tag, _attrs) -> None:
         if tag in _SKIPPED:
-            self._skipped += 1
+            self.__skipped += 1
         elif tag in _CELLS:
-            self._cell = [tag == "th", []]
+            self.__cell = [tag == "th", []]
         elif tag in _LISTS:
-            self._depth += 1
+            self.__depth += 1
         elif tag == "br":
-            if self._cell is not None:
-                self._cell[1].append(" ")
+            if self.__cell is not None:
+                self.__cell[1].append(" ")
             else:
-                self._close_sentence()
+                self.__close_sentence()
         elif tag in _BLOCKS:
-            self._emit("\n")
+            self.__emit("\n")
 
     def handle_endtag(self, tag) -> None:
         if tag in _SKIPPED:
-            self._skipped = max(self._skipped - 1, 0)
+            self.__skipped = max(self.__skipped - 1, 0)
         elif tag in _CELLS:
-            self._row.append((tag == "th", "".join(self._cell[1]).strip()))
-            self._cell = None
+            self._row.append((tag == "th", "".join(self.__cell[1]).strip()))
+            self.__cell = None
         elif tag in _HEADINGS:
-            self._emit(".\n")
+            self.__emit(".\n")
         elif tag == "tr":
-            self._close_row()
+            self.__close_row()
         elif tag == "li":
-            self._close_sentence()
+            self.__close_sentence()
         elif tag == "table":
-            self._close_block()
+            self.__close_block()
         elif tag in _LISTS:
-            self._depth -= 1
-            if self._depth == 0:
-                self._close_block()
+            self.__depth -= 1
+            if self.__depth == 0:
+                self.__close_block()
         elif tag in _BLOCKS:
-            self._emit("\n")
+            self.__emit("\n")
 
     def handle_data(self, data) -> None:
-        if self._skipped:
+        if self.__skipped:
             return
         text = data.replace("\n", " ")
-        if self._cell is not None:
-            self._cell[1].append(text)
+        if self.__cell is not None:
+            self.__cell[1].append(text)
         else:
-            self._emit(text)
+            self.__emit(text)
 
 
 def looks_like_markdown(text: str) -> bool:

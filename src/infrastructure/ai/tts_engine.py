@@ -135,8 +135,8 @@ class OmniVoiceBackend(TTSBackend):
 
 class GeminiTTSBackend(TTSBackend):
     _SAMPLE_RATE = 24000
-    _SAMPLE_WIDTH = 2
-    _CHANNELS = 1
+    __SAMPLE_WIDTH = 2
+    __CHANNELS = 1
 
     def __init__(
         self, api_key: str, voice: str = "Kore",
@@ -161,13 +161,13 @@ class GeminiTTSBackend(TTSBackend):
         )
         response = gemini_generate(self._api_key, self._model, text, config)
         pcm_data = response.candidates[0].content.parts[0].inline_data.data
-        return self._pcm_to_wav(pcm_data)
+        return self.__pcm_to_wav(pcm_data)
 
-    def _pcm_to_wav(self, pcm: bytes) -> bytes:
+    def __pcm_to_wav(self, pcm: bytes) -> bytes:
         buf = io.BytesIO()
         wf = wave.open(buf, "wb")
-        wf.setnchannels(self._CHANNELS)
-        wf.setsampwidth(self._SAMPLE_WIDTH)
+        wf.setnchannels(self.__CHANNELS)
+        wf.setsampwidth(self.__SAMPLE_WIDTH)
         wf.setframerate(self._SAMPLE_RATE)
         wf.writeframes(pcm)
         wf.close()
@@ -182,7 +182,7 @@ class TTSEngine:
         self._backend: Optional[TTSBackend] = None
         self._is_speaking = False
         self._stop_event = threading.Event()
-        self._playback_thread: Optional[threading.Thread] = None
+        self.__playback_thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self._stream = None
         self._device_id: Optional[int] = None
@@ -211,11 +211,11 @@ class TTSEngine:
             self._is_speaking = True
 
         self._stop_event.clear()
-        self._playback_thread = threading.Thread(
-            target=self._speak_worker, args=(text,), daemon=True,
+        self.__playback_thread = threading.Thread(
+            target=self.__speak_worker, args=(text,), daemon=True,
         )
-        self._playback_thread.start()
-        self._playback_thread.join()
+        self.__playback_thread.start()
+        self.__playback_thread.join()
 
     def play_file(self, path: str) -> None:
         with self._lock:
@@ -224,11 +224,11 @@ class TTSEngine:
             self._is_speaking = True
 
         self._stop_event.clear()
-        self._playback_thread = threading.Thread(
-            target=self._play_file_worker, args=(path,), daemon=True,
+        self.__playback_thread = threading.Thread(
+            target=self.__play_file_worker, args=(path,), daemon=True,
         )
-        self._playback_thread.start()
-        self._playback_thread.join()
+        self.__playback_thread.start()
+        self.__playback_thread.join()
 
     def stop(self) -> None:
         if not self._is_speaking:
@@ -239,11 +239,11 @@ class TTSEngine:
 
     def shutdown(self) -> None:
         self._stop_event.set()
-        if self._playback_thread and self._playback_thread.is_alive():
-            self._playback_thread.join(timeout=3.0)
+        if self.__playback_thread and self.__playback_thread.is_alive():
+            self.__playback_thread.join(timeout=3.0)
         self._close_stream()
 
-    def _speak_worker(self, text: str) -> None:
+    def __speak_worker(self, text: str) -> None:
 
         try:
             audio_bytes = self._backend.generate_audio(text)  # type: ignore[union-attr]
@@ -258,15 +258,15 @@ class TTSEngine:
                 tmp.write(audio_bytes)
                 tmp_path = tmp.name
 
-            self._play_file(tmp_path, delete_after=True)
+            self.__play_file(tmp_path, delete_after=True)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             log.error(f"TTS error: {exc}")
             with self._lock:
                 self._is_speaking = False
 
-    def _play_file_worker(self, path: str) -> None:
+    def __play_file_worker(self, path: str) -> None:
         try:
-            self._play_file(path, delete_after=False)
+            self.__play_file(path, delete_after=False)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             log.error(f"TTS playback error: {exc}")
             with self._lock:
@@ -281,7 +281,7 @@ class TTSEngine:
                 pass
             self._stream = None
 
-    def _play_file(self, path: str, delete_after: bool = False) -> None:
+    def __play_file(self, path: str, delete_after: bool = False) -> None:
         try:
             self._stream_wav(path)
         finally:

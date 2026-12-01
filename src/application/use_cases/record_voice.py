@@ -23,7 +23,7 @@ class RecordVoiceUseCase:
         cache: ICacheManager,
         notifier: IAppNotifier,
     ) -> None:
-        self._recorder = recorder
+        self.__recorder = recorder
         self._transcriber = transcriber
         self._clipboard = clipboard
         self._cache = cache
@@ -35,7 +35,7 @@ class RecordVoiceUseCase:
         with self._lock:
             if self._is_recording:
                 self._is_recording = False
-                threading.Thread(target=self._stop_and_process, daemon=True).start()
+                threading.Thread(target=self.__stop_and_process, daemon=True).start()
             else:
                 self._is_recording = True
                 self._start()
@@ -44,7 +44,7 @@ class RecordVoiceUseCase:
         try:
             log.rec("Recording...")
             self._notifier.update_status("recording")
-            self._recorder.start_recording()
+            self.__recorder.start_recording()
             self._transcriber.preload_for_recording()
         except RuntimeError as e:
             log.error(f"Recording start error: {e}")
@@ -57,11 +57,11 @@ class RecordVoiceUseCase:
                 self._is_recording = False
             self._notifier.update_status("idle")
 
-    def _stop_and_process(self) -> None:
+    def __stop_and_process(self) -> None:
         log.rec("Recording stopped - processing...")
         self._notifier.update_status("processing")
 
-        audio = self._recorder.stop_recording()
+        audio = self.__recorder.stop_recording()
         if audio is None:
             log.warn("No audio data captured")
             self._notifier.update_status("idle")

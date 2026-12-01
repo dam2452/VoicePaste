@@ -46,39 +46,18 @@ def read_file_safe(file_path: Path) -> Optional[str]:
     return None
 
 
-def concatenate_specific_files(  # pylint: disable=too-many-locals
-    file_paths: List[Path],
-    root: Optional[Path] = None,
-    max_file_size_kb: int = DEFAULT_MAX_FILE_SIZE_KB,
-    include_summary: bool = True,
+def _render_output(  # pylint: disable=too-many-locals
+    collected: list[tuple[Path, Path]],
+    root: Optional[Path],
+    extensions: Set[str],
+    max_size_bytes: int,
+    include_summary: bool,
 ) -> str:
-    if not file_paths:
-        return ""
-
-    unique_paths = list({p.resolve(): p for p in file_paths}.values())
-
-    if root is None:
-        try:
-            root = Path(os.path.commonpath([str(p) for p in unique_paths]))
-        except ValueError:
-            root = None
-        else:
-            if root.is_file():
-                root = root.parent
-
-    max_size_bytes = max_file_size_kb * 1024
-    collected_files = unique_paths
-
     output_parts: list[str] = []
     skipped_files: list[str] = []
     processed_count = 0
 
-    for file_path in collected_files:
-        try:
-            relative_path = file_path.relative_to(root) if root else Path(file_path.name)
-        except ValueError:
-            relative_path = file_path.name
-
+    for file_path, relative_path in collected:
         try:
             file_size = file_path.stat().st_size
         except OSError as e:
@@ -103,7 +82,6 @@ def concatenate_specific_files(  # pylint: disable=too-many-locals
     result = '\n'.join(output_parts)
 
     if include_summary:
-        extensions = {p.suffix.lower() for p in file_paths if p.suffix}
         summary_lines = [
             SEPARATOR_LINE,
             f"# SUMMARY: {processed_count} files concatenated",
@@ -123,7 +101,39 @@ def concatenate_specific_files(  # pylint: disable=too-many-locals
     return result
 
 
-def concatenate_files(  # pylint: disable=too-many-locals
+def concatenate_specific_files(
+    file_paths: List[Path],
+    root: Optional[Path] = None,
+    max_file_size_kb: int = DEFAULT_MAX_FILE_SIZE_KB,
+    include_summary: bool = True,
+) -> str:
+    if not file_paths:
+        return ""
+
+    unique_paths = list({p.resolve(): p for p in file_paths}.values())
+
+    if root is None:
+        try:
+            root = Path(os.path.commonpath([str(p) for p in unique_paths]))
+        except ValueError:
+            root = None
+        else:
+            if root.is_file():
+                root = root.parent
+
+    collected: list[tuple[Path, Path]] = []
+    for file_path in unique_paths:
+        try:
+            relative_path = file_path.relative_to(root) if root else Path(file_path.name)
+        except ValueError:
+            relative_path = file_path.name
+        collected.append((file_path, relative_path))
+
+    extensions = {p.suffix.lower() for p in file_paths if p.suffix}
+    return _render_output(collected, root, extensions, max_file_size_kb * 1024, include_summary)
+
+
+def concatenate_files(
     folder_path: str,
     extensions: List[str],
     exclude_dirs: Optional[List[str]] = None,
@@ -136,59 +146,14 @@ def concatenate_files(  # pylint: disable=too-many-locals
 
     normalized_extensions = {ext if ext.startswith('.') else f'.{ext}' for ext in extensions}
     excluded = DEFAULT_EXCLUDE_DIRS | set(exclude_dirs or [])
-    max_size_bytes = max_file_size_kb * 1024
 
     collected_files = _iter_source_files(root, normalized_extensions, excluded)
-    collected_files = sorted(set(collected_files), key=lambda p: str(p.relative_to(root)).lower())
+    collected = [
+        (file_path, file_path.relative_to(root))
+        for file_path in sorted(set(collected_files), key=lambda p: str(p.relative_to(root)).lower())
+    ]
 
-    output_parts: list[str] = []
-    skipped_files: list[str] = []
-    processed_count = 0
-
-    for file_path in collected_files:
-        relative_path = file_path.relative_to(root)
-
-        try:
-            file_size = file_path.stat().st_size
-        except OSError as e:
-            skipped_files.append(f"{relative_path} (not accessible: {e.strerror or e})")
-            continue
-
-        if file_size > max_size_bytes:
-            skipped_files.append(f"{relative_path} (too large)")
-            continue
-
-        content = read_file_safe(file_path)
-        if content is None:
-            skipped_files.append(f"{relative_path} (encoding error)")
-            continue
-
-        file_block = f"{SEPARATOR_LINE}\n# FILE: {relative_path}\n{SEPARATOR_LINE}\n{content}"
-        if not content.endswith('\n'):
-            file_block += '\n'
-        output_parts.append(file_block)
-        processed_count += 1
-
-    result = '\n'.join(output_parts)
-
-    if include_summary:
-        summary_lines = [
-            SEPARATOR_LINE,
-            f"# SUMMARY: {processed_count} files concatenated",
-            f"# Extensions: {', '.join(sorted(normalized_extensions))}",
-            f"# Root: {root}",
-        ]
-        if skipped_files:
-            summary_lines.append(f"# Skipped: {len(skipped_files)} files")
-            for sf in skipped_files[:10]:
-                summary_lines.append(f"#   - {sf}")
-            if len(skipped_files) > 10:
-                summary_lines.append(f"#   ... and {len(skipped_files) - 10} more")
-        summary_lines.append(SEPARATOR_LINE)
-        summary = '\n'.join(summary_lines)
-        result = summary + '\n\n' + result
-
-    return result
+    return _render_output(collected, root, normalized_extensions, max_file_size_kb * 1024, include_summary)
 
 
 class ConcatenatorSession:

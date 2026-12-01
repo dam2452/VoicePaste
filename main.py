@@ -47,10 +47,10 @@ from src.application.services.model_manager import (
 )
 from src.application.services.tts_audio_cache import TTSAudioCache
 from src.application.services.speech_normalizer import SpeechNormalizer
+from src.application.services.speech_preparer import SpeechPreparer
 from src.application.services.speech_text_cache import SpeechTextCache
 from src.application.use_cases.concatenate_files import ConcatenateFilesUseCase
 from src.application.use_cases.generate_audio_file import GenerateAudioFileUseCase
-from src.application.use_cases.prepare_speech_text import PrepareSpeechTextUseCase
 from src.application.use_cases.process_tts import ProcessTTSUseCase
 from src.application.use_cases.record_voice import RecordVoiceUseCase
 from src.application.use_cases.scrape_article import ScrapeArticleUseCase
@@ -308,6 +308,8 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
 
     prepare_prompt = _load_prompt("prepare_speech.txt")
     normalizer = SpeechNormalizer(summarizer, prepare_prompt, _load_prompt("prepare_speech_en.txt"))
+    tts_prepare = env_get("TTS_PREPARE", "true").lower() != "false"
+    preparer = SpeechPreparer(normalizer if tts_prepare else None, speech_text_cache)
 
     speed_control = isinstance(tts_backend, (OmniVoiceLocalBackend, OmniVoiceBackend))
     speed_values = ("0.8", "0.9", "1.0", "1.1", "1.2", "1.5")
@@ -436,7 +438,6 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         on_tts=lambda: threading.Thread(target=tts_uc.toggle, daemon=True).start(),
         on_audio_file=lambda: threading.Thread(target=audio_file_uc.execute, daemon=True).start(),
         on_summarize=lambda: threading.Thread(target=summarize_uc.execute, daemon=True).start(),
-        on_prepare_speech=lambda: threading.Thread(target=prepare_uc.execute, daemon=True).start(),
     )
 
     voice_uc = RecordVoiceUseCase(
@@ -466,17 +467,15 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         clipboard=clipboard, tts=tts_engine, notifier=tray,
         summarizer=summarizer, tts_system_prompt=tts_summarize_prompt,
         pre_summarize=pre_summarize, audio_cache=tts_audio_cache,
-        normalizer=normalizer, speech_cache=speech_text_cache,
+        preparer=preparer,
     )
     summarize_uc = SummarizeClipboardUseCase(
         clipboard=clipboard, summarizer=summarizer, notifier=tray,
     )
-    prepare_uc = PrepareSpeechTextUseCase(
-        clipboard=clipboard, normalizer=normalizer, notifier=tray, cache=speech_text_cache,
-    )
     audio_file_uc = GenerateAudioFileUseCase(
         clipboard=clipboard, tts=tts_engine, notifier=tray, audio_cache=tts_audio_cache,
         encoder=AudioEncoder(env_get("TTS_AUDIO_FORMAT", "m4a")),
+        preparer=preparer,
     )
     concat_uc = ConcatenateFilesUseCase(
         clipboard=clipboard,
@@ -492,7 +491,6 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         ('tts', tts_uc.toggle),
         ('summarize', summarize_uc.execute),
         ('audio_file', audio_file_uc.execute),
-        ('prepare_speech', prepare_uc.execute),
     ):
         for modifiers, letter in bindings(action):
             hotkeys.bind(letter, callback, modifiers)
