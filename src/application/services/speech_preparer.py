@@ -40,7 +40,7 @@ class SpeechPreparer:
         if on_status:
             on_status("processing")
         try:
-            prepared = self._normalizer.normalize(text)
+            prepared = self._normalizer.normalize(text, on_status) if on_status else self._normalizer.normalize(text)
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.warn(f"LLM text preparation failed ({e}) - using the Markdown-cleaned text")
             return text

@@ -36,6 +36,12 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
         on_concat_folder: Callable = None,
         on_set_gpu_profile: Callable = None,
         get_gpu_profile: Callable = None,
+        whisper_models: Sequence = (),
+        get_whisper_model: Callable = None,
+        on_set_whisper_model: Callable = None,
+        llm_models: Sequence = (),
+        get_llm_model: Callable = None,
+        on_set_llm_model: Callable = None,
         on_show_history: Callable = None,
         on_file_concatenator: Callable = None,
         on_tts: Callable = None,
@@ -65,6 +71,12 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
         self.on_concat_folder = on_concat_folder
         self.on_set_gpu_profile = on_set_gpu_profile
         self.get_gpu_profile = get_gpu_profile
+        self.whisper_models = list(whisper_models)
+        self.get_whisper_model = get_whisper_model
+        self.on_set_whisper_model = on_set_whisper_model
+        self.llm_models = list(llm_models)
+        self.get_llm_model = get_llm_model
+        self.on_set_llm_model = on_set_llm_model
         self.on_show_history = on_show_history
         self.on_file_concatenator = on_file_concatenator
         self.on_tts = on_tts
@@ -215,16 +227,16 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                 enabled=bool(self.on_toggle_keep_model),
             ),
             pystray.MenuItem(
-                "Whisper size",
+                "GPU profile",
                 pystray.Menu(
                     pystray.MenuItem(
-                        "Standard (RTX 2080S 8GB)",
+                        "Standard (12 GB VRAM, e.g. RTX 3060)",
                         lambda: self.__set_gpu_profile_action("standard"),
                         checked=lambda _: self.__is_gpu_profile("standard"),
                         radio=True,
                     ),
                     pystray.MenuItem(
-                        "High-End (RTX 3090+ 24GB)",
+                        "High-End (24 GB VRAM, e.g. RTX 3090)",
                         lambda: self.__set_gpu_profile_action("high_end"),
                         checked=lambda _: self.__is_gpu_profile("high_end"),
                         radio=True,
@@ -232,13 +244,16 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                 ),
                 enabled=bool(self.on_set_gpu_profile),
             ),
+            *([self.__choice_menu("Whisper model", self.whisper_models, self.get_whisper_model, self.on_set_whisper_model)] if self.whisper_models else []),
+            *([self.__choice_menu("Prep LLM", self.llm_models, self.get_llm_model, self.on_set_llm_model)] if self.llm_models else []),
             pystray.Menu.SEPARATOR,
             item("Exit", self.__quit_action),
         )
 
     def update_status(self, status: str):
-        known = status in self.STATUSES
-        self.status = status if known else "idle"
+        base = status.split(" ", 1)[0]
+        known = base in self.STATUSES
+        self.status = base if known else "idle"
         if self.icon:
             self.icon.icon = self.create_icon_image(self.status)
             self.icon.title = f"AIToys - {status.capitalize() if known else 'Ready'}"
@@ -277,6 +292,20 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                 checked=lambda _, v=value: (self.get_voice() or None) == v,
             ))
         return pystray.MenuItem("Voice", pystray.Menu(*items))
+
+    def __choice_menu(self, title: str, choices, getter, setter) -> "pystray.MenuItem":
+        def pick(value):
+            return lambda: (setter(value), self.refresh_menu())
+
+        return pystray.MenuItem(
+            title,
+            pystray.Menu(*[
+                pystray.MenuItem(
+                    label, pick(value), radio=True, checked=lambda _, v=value: getter() == v,
+                )
+                for value, label in choices
+            ]),
+        )
 
     def __speed_menu(self) -> "pystray.MenuItem":
         def pick(value):

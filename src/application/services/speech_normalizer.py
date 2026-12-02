@@ -1,6 +1,8 @@
 import re
 from typing import (
+    Callable,
     List,
+    Optional,
     Tuple,
 )
 
@@ -40,7 +42,7 @@ class SpeechNormalizer:
         self.__system_prompt_en = system_prompt_en
         self.__chunk_size = chunk_size
 
-    def normalize(self, text: str) -> str:
+    def normalize(self, text: str, on_status: Optional[Callable[[str], None]] = None) -> str:
         chunks = self.__chunks(text, self.__chunk_size)
         if len(chunks) > 1:
             log.info(f"Preparing in [cyan]{len(chunks)}[/cyan] chunks...")
@@ -48,6 +50,8 @@ class SpeechNormalizer:
         for index, chunk in enumerate(chunks, 1):
             if len(chunks) > 1:
                 log.info(f"Chunk {index}/{len(chunks)}")
+                if on_status:
+                    on_status(f"processing {index}/{len(chunks)}")
             polish = is_polish(chunk)
             prompt = self._system_prompt if polish or not self.__system_prompt_en else self.__system_prompt_en
             parts.append(self._prepare(numbers_to_words(chunk, polish), prompt, polish))

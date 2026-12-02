@@ -1,3 +1,4 @@
+from unittest.mock import ANY
 from unittest.mock import Mock
 
 from src.application.services.speech_preparer import SpeechPreparer
@@ -115,7 +116,7 @@ def test_with_cache_the_original_clipboard_text_is_the_cache_key(tmp_path):
 
 def test_tts_prepares_text_without_touching_the_clipboard():
     normalizer = Mock()
-    normalizer.normalize.side_effect = lambda text: f"prepared: {text}"
+    normalizer.normalize.side_effect = lambda text, _on_status=None: f"prepared: {text}"
     speech_cache = Mock()
     speech_cache.get.return_value = None
     clipboard = Mock()
@@ -131,7 +132,7 @@ def test_tts_prepares_text_without_touching_the_clipboard():
 
     use_case.toggle()
 
-    normalizer.normalize.assert_called_once_with(CLEAN)
+    normalizer.normalize.assert_called_once_with(CLEAN, ANY)
     tts.speak.assert_called_once_with(f"prepared: {CLEAN}")
     clipboard.write_text.assert_not_called()
     speech_cache.put.assert_called_once_with(MARKDOWN, f"prepared: {CLEAN}")

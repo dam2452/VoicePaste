@@ -18,7 +18,6 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
         keep_model_loaded: bool = False,
         move_to_ram_after_seconds: int = 3600,
         unload_after_seconds: int = 18000,
-        gpu_profile: str = "standard",
     ):
         self.model_size = model_size
         self.preferred_device = device
@@ -35,31 +34,26 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
         self.lock = threading.Lock()
         self.preload_thread: Optional[threading.Thread] = None
         self.is_preloading = False
-        self.gpu_profile = gpu_profile
-        self.__set_quality_params()
-
-    def __set_quality_params(self) -> None:
-        if self.gpu_profile == "high_end":
-            self.beam_size = 10
-            self.patience = 1.5
-        else:
-            self.beam_size = 5
-            self.patience = 1.0
+        self.beam_size = 5
+        self.patience = 1.0
         self.temperature = 0.0
         self.compression_ratio_threshold = 2.4
         self.log_prob_threshold = -1.0
         self.no_speech_threshold = 0.6
 
-    def set_gpu_profile(self, profile: str) -> None:
-        if profile not in ("standard", "high_end"):
-            log.error(f"Invalid GPU profile: {profile}. Use 'standard' or 'high_end'")
+    def set_model_size(self, model_size: str) -> None:
+        if model_size == self.model_size:
             return
-        self.gpu_profile = profile
-        self.__set_quality_params()
-        if profile == "high_end":
-            log.model(f"GPU profile: [bold]high_end[/bold]  beam={self.beam_size} patience={self.patience} (RTX 3090+)")
-        else:
-            log.model(f"GPU profile: [bold]standard[/bold]  beam={self.beam_size} patience={self.patience} (RTX 2080S)")
+        was_loaded = self.model is not None
+        with self.lock:
+            self.model_size = model_size
+            if self.model is not None:
+                self.model = None
+                self.current_device = None
+                gc.collect()
+        log.model(f"Whisper model set to [bold]{model_size}[/bold]")
+        if was_loaded:
+            self.load_model()
 
     def get_model_status(self) -> str:
         if self.model is None:

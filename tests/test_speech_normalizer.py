@@ -160,3 +160,23 @@ def test_ordinary_words_and_valid_inflections_do_not_trigger_a_retry():
 
     assert normalizer.normalize("Opóźnienie 2 programów spadło do 3 ms.") == answer
     assert len(calls) == 1
+
+
+def test_chunk_progress_is_reported_through_on_status():
+    calls = []
+    normalizer = _normalizer(lambda text: text, calls, size=50)
+    statuses = []
+
+    normalizer.normalize("\n\n".join(_sentences(6)), statuses.append)
+
+    assert statuses == ["processing 1/3", "processing 2/3", "processing 3/3"]
+
+
+def test_single_chunk_does_not_report_progress():
+    calls = []
+    normalizer = _normalizer(lambda text: text, calls, size=500)
+    statuses = []
+
+    normalizer.normalize(_sentences(2)[0], statuses.append)
+
+    assert statuses == []

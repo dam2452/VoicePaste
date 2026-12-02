@@ -45,26 +45,32 @@ def test_transcriber_initialization():
 
 
 @pytest.mark.parametrize(
-    "profile, beam, patience",
-    [("standard", 5, 1.0), ("high_end", 10, 1.5)],
+    "initial, new",
+    [("turbo", "large-v3"), ("large-v3", "turbo")],
 )
-def test_gpu_profile_sets_quality_params(profile, beam, patience):
-    transcriber = _transcriber(gpu_profile=profile)
+def test_set_model_size_reloads_loaded_model(initial, new):
+    transcriber = _transcriber(model_size=initial)
+    transcriber.load_model()
+    fw.WhisperModel.reset_mock()
 
-    assert (transcriber.beam_size, transcriber.patience) == (beam, patience)
-    assert transcriber.temperature == 0.0
+    transcriber.set_model_size(new)
 
-    other = "high_end" if profile == "standard" else "standard"
-    transcriber.set_gpu_profile(other)
-    assert transcriber.gpu_profile == other
-    assert transcriber.beam_size != beam
+    assert transcriber.model_size == new
+    assert fw.WhisperModel.call_args[0][0] == new
+
+    transcriber.set_model_size(new)
+    assert fw.WhisperModel.call_count == 1
 
 
-def test_invalid_gpu_profile_keeps_current_one():
-    transcriber = _transcriber(gpu_profile="high_end")
-    transcriber.set_gpu_profile("ultra")
+def test_set_model_size_same_size_keeps_model():
+    transcriber = _transcriber(model_size="large-v3")
+    transcriber.load_model()
+    fw.WhisperModel.reset_mock()
 
-    assert transcriber.gpu_profile == "high_end"
+    transcriber.set_model_size("large-v3")
+
+    assert fw.WhisperModel.call_count == 0
+    assert transcriber.model is not None
 
 
 def test_load_model():
@@ -217,7 +223,7 @@ def test_preload_for_recording_when_on_cpu():
 
 
 def test_transcribe_joins_segments():
-    transcriber = _transcriber(gpu_profile="high_end")
+    transcriber = _transcriber()
     audio = AudioData(data=np.zeros(1600, dtype=np.float32), sample_rate=16000, source_name="mic")
 
     text = transcriber.transcribe(audio, language="pl")
@@ -225,7 +231,7 @@ def test_transcribe_joins_segments():
     assert text == "Hello world"
     kwargs = transcriber.model.transcribe.call_args[1]
     assert kwargs["language"] == "pl"
-    assert kwargs["beam_size"] == 10
+    assert kwargs["beam_size"] == 5
     assert kwargs["temperature"] == 0.0
 
 

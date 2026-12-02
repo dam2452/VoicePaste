@@ -48,13 +48,13 @@ class GenerateAudioFileUseCase:
         pair = self._preparer.from_clipboard(self._clipboard, self._notifier.update_status)
         if pair is None:
             return
-        text = pair[1]
+        original, text = pair
         if not text:
             return
 
         try:
             self._notifier.update_status("processing")
-            audio_bytes, ext = self._generate(text)
+            audio_bytes, ext = self._generate(original, text)
             path = self._save(text, *self.__encode(audio_bytes, ext))
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"Audio file error: {e}")
@@ -67,16 +67,16 @@ class GenerateAudioFileUseCase:
             log.error(f"Clipboard busy - audio file saved at: {path}")
         self._notifier.update_status("idle")
 
-    def _generate(self, key: str) -> Tuple[bytes, str]:
+    def _generate(self, cache_key: str, text: str) -> Tuple[bytes, str]:
         if self._audio_cache is not None:
-            cached = self._audio_cache.get(key)
+            cached = self._audio_cache.get(cache_key)
             if cached is not None:
                 log.tts("Audio from cache")
                 return cached.read_bytes(), cached.suffix
         log.tts("Generating audio...")
-        audio_bytes, ext = self._tts.generate(key)
+        audio_bytes, ext = self._tts.generate(text)
         if self._audio_cache is not None:
-            self._audio_cache.put(key, audio_bytes, ext)
+            self._audio_cache.put(cache_key, audio_bytes, ext)
         return audio_bytes, ext
 
     def __encode(self, audio_bytes: bytes, ext: str) -> Tuple[bytes, str]:

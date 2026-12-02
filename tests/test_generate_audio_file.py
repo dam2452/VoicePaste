@@ -1,5 +1,6 @@
 from pathlib import Path
 import tempfile
+from unittest.mock import ANY
 from unittest.mock import Mock
 
 import pytest
@@ -178,7 +179,7 @@ def test_normalizer_prepared_text_is_used_for_the_audio_file(tmp_path):
 
     use_case.execute()
 
-    normalizer.normalize.assert_called_once_with("Title.\nSome bold text with code.")
+    normalizer.normalize.assert_called_once_with("Title.\nSome bold text with code.", ANY)
     tts.generate.assert_called_once_with("Prepared sentence.")
     speech_cache.put.assert_called_once_with(MARKDOWN, "Prepared sentence.")
     assert _only_file(output_dir).name.startswith("Prepared-sentence_")
@@ -230,6 +231,21 @@ def test_cached_wav_from_playback_is_converted_for_the_file(tmp_path):
 
     tts.generate.assert_not_called()
     assert _only_file(output_dir).read_bytes() == b"ENC:RIFF-wav"
+
+
+def test_audio_cache_is_keyed_on_the_original_text(tmp_path):
+    normalizer = Mock()
+    normalizer.normalize.return_value = "Prepared sentence."
+    speech_cache = Mock()
+    speech_cache.get.return_value = None
+    preparer = SpeechPreparer(normalizer, speech_cache)
+    cache = FakeCache(tmp_path)
+    use_case, _, tts, _, _ = _use_case(tmp_path, text=MARKDOWN, cache=cache, preparer=preparer)
+
+    use_case.execute()
+
+    assert list(cache.files) == [MARKDOWN]
+    tts.generate.assert_called_once_with("Prepared sentence.")
 
 
 def test_cached_audio_from_the_audio_file_action_plays_back_unchanged(tmp_path):

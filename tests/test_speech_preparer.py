@@ -1,3 +1,4 @@
+from unittest.mock import ANY
 from unittest.mock import Mock
 
 from src.application.services.speech_preparer import SpeechPreparer
@@ -28,7 +29,7 @@ def test_normalizer_prepares_text_and_it_goes_to_the_cache():
 
     assert _preparer(normalizer, speech_cache).prepare(MARKDOWN, Mock()) == "prepared"
 
-    normalizer.normalize.assert_called_once_with(CLEAN)
+    normalizer.normalize.assert_called_once_with(CLEAN, ANY)
     speech_cache.put.assert_called_once_with(MARKDOWN, "prepared")
 
 

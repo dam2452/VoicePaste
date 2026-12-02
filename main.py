@@ -157,10 +157,32 @@ def _build_tts_backend(transcribe=None):
     )
 
 
+_LLM_MODELS = {  # pylint: disable=consider-using-namedtuple-or-dataclass
+    "gemma-4-12b": ("unsloth/gemma-4-12b-it-GGUF", "gemma-4-12b-it-UD-Q4_K_XL.gguf"),
+    "gemma-4-26b-a4b": ("unsloth/gemma-4-26B-A4B-it-GGUF", "gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf"),
+}
+_GPU_PRESETS = {
+    "standard": {"whisper": "turbo", "llm": "gemma-4-12b"},
+    "high_end": {"whisper": "large-v3", "llm": "gemma-4-26b-a4b"},
+}
+_WHISPER_MODELS = [("turbo", "Turbo (fast)"), ("large-v3", "Large-v3 (best quality)")]
+
+
+def _saved_llm_key() -> Optional[str]:
+    saved = app_settings.get("llm_model")
+    return saved if saved in _LLM_MODELS else None
+
+
 def _local_llm():
+    saved = _saved_llm_key()
+    if saved:
+        repo, model_file = _LLM_MODELS[saved]
+    else:
+        repo = env_get("SUMM_LOCAL_MODEL_REPO", _LLM_MODELS["gemma-4-12b"][0])
+        model_file = env_get("SUMM_LOCAL_MODEL_FILE", _LLM_MODELS["gemma-4-12b"][1])
     return LocalLlmBackend(
-        model_repo=env_get("SUMM_LOCAL_MODEL_REPO", "unsloth/gemma-4-12b-it-GGUF"),
-        model_file=env_get("SUMM_LOCAL_MODEL_FILE", "gemma-4-12b-it-UD-Q4_K_XL.gguf"),
+        model_repo=repo,
+        model_file=model_file,
         context=int(env_get("SUMM_LOCAL_CONTEXT", "32768")),
         unload_after_seconds=int(env_get("SUMM_LOCAL_UNLOAD_AFTER_SECONDS", "1800")),
         device=env_get("SUMM_LOCAL_DEVICE", "auto"),
@@ -276,9 +298,13 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
 
     audio_devices = AudioDeviceSettings()
     recorder = AudioRecorder(device_id=args.device if args.device is not None else audio_devices.index("input"))
+    gpu_profile = app_settings.get("gpu_profile") or args.gpu_profile
+    if gpu_profile not in _GPU_PRESETS:
+        gpu_profile = "standard"
+    whisper_model = app_settings.get("whisper_model") or _GPU_PRESETS[gpu_profile]["whisper"]
     transcriber = FasterWhisperTranscriber(
+        model_size=whisper_model,
         keep_model_loaded=args.keep_model_loaded,
-        gpu_profile=args.gpu_profile,
     )
     yt_downloader = YtDlpDownloader(cookies_from_browser=env_get("YT_COOKIES_BROWSER", ""))
     file_processor = LocalFileProcessor()
@@ -401,6 +427,29 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         voice=voice_controls,
     )
 
+    def _apply_gpu_profile(profile: str) -> None:
+        app_settings.set_value("gpu_profile", profile)
+        preset = _GPU_PRESETS[profile]
+        transcriber.set_model_size(preset["whisper"])
+        local_llm.set_model(*_LLM_MODELS[preset["llm"]])
+        tray.refresh_menu()
+
+    def _apply_whisper_model(model_size: str) -> None:
+        app_settings.set_value("whisper_model", model_size)
+        transcriber.set_model_size(model_size)
+        tray.refresh_menu()
+
+    def _apply_llm_model(model_key: str) -> None:
+        app_settings.set_value("llm_model", model_key)
+        local_llm.set_model(*_LLM_MODELS[model_key])
+        tray.refresh_menu()
+
+    def _current_gpu_profile() -> str:
+        return app_settings.get("gpu_profile") or gpu_profile
+
+    def _current_llm_model() -> str:
+        return _saved_llm_key() or "gemma-4-12b"
+
     tray = TrayIcon(
         on_quit=on_quit,
         on_open_app=app_window.show,
@@ -428,8 +477,14 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
             on_paths=lambda paths: (clipboard.write_text(paths), threading.Thread(target=file_uc.execute, daemon=True).start()),
         ),
         on_transcribe_clipboard=lambda: threading.Thread(target=transcribe_uc.execute, daemon=True).start(),
-        on_set_gpu_profile=transcriber.set_gpu_profile,
-        get_gpu_profile=lambda: transcriber.gpu_profile,
+        on_set_gpu_profile=_apply_gpu_profile,
+        get_gpu_profile=_current_gpu_profile,
+        whisper_models=_WHISPER_MODELS,
+        get_whisper_model=lambda: transcriber.model_size,
+        on_set_whisper_model=_apply_whisper_model,
+        llm_models=[(key, key) for key in _LLM_MODELS],
+        get_llm_model=_current_llm_model,
+        on_set_llm_model=_apply_llm_model,
         on_show_history=history_window.show,
         on_file_concatenator=lambda: threading.Thread(target=concat_uc.execute, daemon=True).start(),
         on_concat_folder=lambda: threading.Thread(

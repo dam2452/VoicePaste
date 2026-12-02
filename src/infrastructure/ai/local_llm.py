@@ -306,6 +306,18 @@ class LocalLlmBackend(SummarizerBackend):
     def model_name(self) -> str:
         return self.__model_file.split("-UD")[0].removesuffix("-it")
 
+    def set_model(self, model_repo: str, model_file: str) -> None:
+        proc = None
+        with self._lock:
+            if model_repo == self.__model_repo and model_file == self.__model_file:
+                return
+            self.__model_repo = model_repo
+            self.__model_file = model_file
+            proc, self._proc, self._port = self._proc, None, None
+        if proc is not None and proc.poll() is None:
+            self.__stop(proc)
+        log.model(f"Local LLM model set to [bold]{self.model_name}[/bold]")
+
     def is_loaded(self) -> bool:
         return self._proc is not None and self._proc.poll() is None and self._port is not None
 
