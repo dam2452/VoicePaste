@@ -64,7 +64,7 @@ def test_writes_audio_file_named_after_text_and_puts_it_in_clipboard(tmp_path):
 
     path = _only_file(output_dir)
     assert path.read_bytes() == b"RIFF-wav"
-    assert path.name.startswith("To-jest-test-lokalnej-syntezy-mowy_")
+    assert path.name.startswith("test-lokalnej-syntezy-mowy_")
     assert path.suffix == ".wav"
     clipboard.write_file_paths.assert_called_once_with([str(path)])
     tts.generate.assert_called_once_with(TEXT)
@@ -136,11 +136,17 @@ def test_backend_error_leaves_clipboard_alone_and_resets_status(tmp_path):
         ("", "audio"),
         ("C:\\Users\\me\\file.txt", "C-Users-me-file-txt"),
         ("a" * 100, "a" * 48),
-        ("word " * 30, "-".join(["word"] * 9) + "-wor"),
+        ("word " * 30, "-".join(["word"] * 6)),
+        ("To jest raport o przeglądzie protokołu sieci.", "raport-przeglądzie-protokołu-sieci"),
+        ("The quick brown fox jumps over the lazy dog.", "quick-brown-fox-jumps-lazy-dog"),
     ],
 )
 def test_slug(text, expected):
     assert _slug(text) == expected
+
+
+def test_slug_falls_back_to_raw_words_when_all_are_stopwords():
+    assert _slug("i się w ze na") == "i-się-w-ze-na"
 
 
 def test_long_slug_never_ends_with_dash():
@@ -166,7 +172,7 @@ def test_markdown_is_cleaned_before_speaking(tmp_path):
     use_case.execute()
 
     tts.generate.assert_called_once_with("Title.\nSome bold text with code.")
-    assert _only_file(output_dir).name.startswith("Title-Some-bold-text-with-code_")
+    assert _only_file(output_dir).name.startswith("Title-Some-bold-text-code_")
 
 
 def test_normalizer_prepared_text_is_used_for_the_audio_file(tmp_path):

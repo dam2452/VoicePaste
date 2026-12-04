@@ -18,10 +18,25 @@ from src.core.interfaces import (
 )
 
 _MAX_SLUG = 48
+_MAX_SLUG_WORDS = 6
+_SLUG_STOPWORDS = frozenset(
+    "a aby ale albo ani az bardzo bez byla byli bylo będzie będzie każdy kiedy kilka kto która które który "
+    "lub ma mają mam mi mimo mnie mój na nam nas nasz nawet nic nie no o od oraz po pod przez przy raz "
+    "i ia ich iz "
+    "są si się sobie tak take także tam te tego tej temu ten teraz też to tu tych tylko tym u w we wie "
+    "wszystko już ze zeby żeby za zaś ci cię go jej jest jestem jeszcze jak jakby jaki jakie jako je jego "
+    "on ona one byli byl był była was byłoby the and of to in is for with on that this are was it as at "
+    "by from be have has not you your we our or but if then so than too very can will just over into "
+    "about after under out up down all more no nor only own same such than".split()
+)
 
 
 def _slug(text: str) -> str:
-    slug = re.sub(r'[^\w]+', '-', text.strip()).strip('-')
+    words = re.findall(r'\w+', text, re.UNICODE)
+    keywords = [word for word in words if word.lower() not in _SLUG_STOPWORDS]
+    if not keywords:
+        keywords = words
+    slug = '-'.join(keywords[:_MAX_SLUG_WORDS])
     return slug[:_MAX_SLUG].rstrip('-') or 'audio'
 
 
