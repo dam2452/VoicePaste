@@ -42,10 +42,7 @@ _setup_cuda_dlls()
 # pylint: disable=wrong-import-position
 from src import log
 from src.application.services.cache_manager import TranscriptionCacheManager
-from src.application.services.model_manager import (
-    ManagedModel,
-    ModelManager,
-)
+from src.application.services.model_manager import ModelManager
 from src.application.services.tts_audio_cache import TTSAudioCache
 from src.application.services.speech_normalizer import SpeechNormalizer
 from src.application.services.speech_preparer import SpeechPreparer
@@ -59,7 +56,10 @@ from src.application.use_cases.summarize_clipboard import SummarizeClipboardUseC
 from src.application.use_cases.transcribe_clipboard import TranscribeClipboardUseCase
 from src.application.use_cases.transcribe_file import TranscribeFileUseCase
 from src.application.use_cases.transcribe_youtube import TranscribeYouTubeUseCase
-from src.core.dtos import CacheEntry
+from src.core.dtos import (
+    CacheEntry,
+    ManagedModel,
+)
 from src.env_config import (
     get as env_get,
     load_env,

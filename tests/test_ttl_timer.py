@@ -1,6 +1,6 @@
 import time
 
-from src.application.services import ttl_timer
+from src.infrastructure.system import ttl_timer
 
 
 def test_restart_cancels_previous_timer_and_starts_daemon():

@@ -11,7 +11,7 @@ from typing import (
 )
 
 from src import log
-from src.application.services import ttl_timer
+from src.infrastructure.system import ttl_timer
 
 
 class TtlFileCache:

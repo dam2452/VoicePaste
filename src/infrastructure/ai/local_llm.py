@@ -24,7 +24,7 @@ from typing import (
 import requests
 
 from src import log
-from src.application.services import ttl_timer
+from src.infrastructure.system import ttl_timer
 from src.infrastructure.ai.summarizer import (
     OpenAICompatibleSummarizerBackend,
     SummarizerBackend,

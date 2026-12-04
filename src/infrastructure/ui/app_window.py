@@ -9,7 +9,7 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
-from src.application.services.model_manager import ManagedModel
+from src.core.dtos import ManagedModel
 from src.infrastructure.ui.dialog_utils import (
     ACCENT,
     BG,

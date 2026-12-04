@@ -1,0 +1,12 @@
+# Intended AIToys architecture (top-down):
+# main wires everything; use cases orchestrate; application services and infrastructure
+# (ai/ui) implement them; system adapters are the lower infrastructure level; core holds
+# shared DTOs/protocols and depends on nothing inside the project.
+layers: main > src.application.use_cases > src.application.services | src.infrastructure > src.infrastructure.system > src.core | src
+forbid: src.infrastructure -> src.application
+forbid: src.core -> src.application
+forbid: src.core -> src.infrastructure
+forbid: src.infrastructure.system -> src.application
+forbid: src.infrastructure.system -> src.infrastructure.ai
+forbid: src.infrastructure.system -> src.infrastructure.ui
+forbid: src.core -> main

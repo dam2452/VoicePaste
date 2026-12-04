@@ -3,22 +3,14 @@ from typing import (
     Callable,
     Dict,
     List,
-    NamedTuple,
     Optional,
 )
 
 from src import log
+from src.core.dtos import ManagedModel
 
 _LOADING = "Loading..."
 _UNLOADING = "Unloading..."
-
-
-class ManagedModel(NamedTuple):
-    name: str
-    loaded: Callable[[], bool]
-    load: Optional[Callable[[], None]] = None
-    unload: Optional[Callable[[], None]] = None
-    state: Optional[Callable[[], str]] = None
 
 
 class ModelManager:

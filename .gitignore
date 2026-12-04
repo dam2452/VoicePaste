@@ -69,3 +69,5 @@ config.local.json
 /.idea
 /.claude
 AGENTS.md
+arch_before/
+arch_after/

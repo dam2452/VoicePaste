@@ -16,7 +16,7 @@ import pytest
 import requests
 
 import src.infrastructure.ai.local_llm as llm
-from src.application.services import ttl_timer
+from src.infrastructure.system import ttl_timer
 from src.infrastructure.ai.local_llm import LocalLlmBackend
 from src.infrastructure.ai.summarizer import OpenAICompatibleSummarizerBackend
 

@@ -4,7 +4,7 @@ import time
 import pytest
 
 from src.application.services import file_cache
-from src.application.services import ttl_timer
+from src.infrastructure.system import ttl_timer
 from src.application.services.speech_text_cache import SpeechTextCache
 from src.application.services.tts_audio_cache import TTSAudioCache
 

@@ -9,7 +9,7 @@ import pystray
 
 from src.infrastructure.ui import tray_icon_image
 
-from src.application.services.model_manager import ManagedModel
+from src.core.dtos import ManagedModel
 from src.hotkeys import label
 
 
