@@ -92,10 +92,10 @@ def setup_window(
         pass
     win.configure(fg_color=BG)
     win.update_idletasks()
-    place(win, width, height)
+    _place(win, width, height)
 
 
-def place(win: ctk.CTk | ctk.CTkToplevel, width: int, height: int) -> None:
+def _place(win: ctk.CTk | ctk.CTkToplevel, width: int, height: int) -> None:
     x = max((win.winfo_screenwidth() - width) // 2, 0)
     y = max((win.winfo_screenheight() - height) // 2, 0)
     win.geometry(f"{width}x{height}+{x}+{y}")
@@ -103,7 +103,7 @@ def place(win: ctk.CTk | ctk.CTkToplevel, width: int, height: int) -> None:
 
 def fit_window(win: ctk.CTk, width: int) -> None:
     win.update_idletasks()
-    place(win, width, win.winfo_reqheight())
+    _place(win, width, win.winfo_reqheight())
 
 
 class SingleWindow:

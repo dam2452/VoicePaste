@@ -51,16 +51,16 @@ class GenerateAudioFileUseCase:
         encoder: Optional[AudioEncoder] = None,
         preparer: Optional[SpeechPreparer] = None,
     ) -> None:
-        self._clipboard = clipboard
-        self._tts = tts
-        self._notifier = notifier
-        self._audio_cache = audio_cache
+        self.__clipboard = clipboard
+        self.__tts = tts
+        self.__notifier = notifier
+        self.__audio_cache = audio_cache
         self._output_dir = output_dir or Path(tempfile.gettempdir()) / 'aitoys_audio'
         self.__encoder = encoder
-        self._preparer = preparer or SpeechPreparer()
+        self.__preparer = preparer or SpeechPreparer()
 
     def execute(self) -> None:
-        pair = self._preparer.from_clipboard(self._clipboard, self._notifier.update_status)
+        pair = self.__preparer.from_clipboard(self.__clipboard, self.__notifier.update_status)
         if pair is None:
             return
         original, text = pair
@@ -68,36 +68,36 @@ class GenerateAudioFileUseCase:
             return
 
         try:
-            self._notifier.update_status("processing")
-            audio_bytes, ext = self._generate(original, text)
-            path = self._save(text, *self.__encode(audio_bytes, ext))
+            self.__notifier.update_status("processing")
+            audio_bytes, ext = self.__generate(original, text)
+            path = self.__save(text, *self.__encode(audio_bytes, ext))
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"Audio file error: {e}")
-            self._notifier.update_status("idle")
+            self.__notifier.update_status("idle")
             return
 
-        if self._clipboard.write_file_paths([str(path)]):
+        if self.__clipboard.write_file_paths([str(path)]):
             log.clip(f"Audio file in clipboard: {path.name}")
         else:
             log.error(f"Clipboard busy - audio file saved at: {path}")
-        self._notifier.update_status("idle")
+        self.__notifier.update_status("idle")
 
-    def _generate(self, cache_key: str, text: str) -> Tuple[bytes, str]:
-        if self._audio_cache is not None:
-            cached = self._audio_cache.get(cache_key)
+    def __generate(self, cache_key: str, text: str) -> Tuple[bytes, str]:
+        if self.__audio_cache is not None:
+            cached = self.__audio_cache.get(cache_key)
             if cached is not None:
                 log.tts("Audio from cache")
                 return cached.read_bytes(), cached.suffix
         log.tts("Generating audio...")
-        audio_bytes, ext = self._tts.generate(text)
-        if self._audio_cache is not None:
-            self._audio_cache.put(cache_key, audio_bytes, ext)
+        audio_bytes, ext = self.__tts.generate(text)
+        if self.__audio_cache is not None:
+            self.__audio_cache.put(cache_key, audio_bytes, ext)
         return audio_bytes, ext
 
     def __encode(self, audio_bytes: bytes, ext: str) -> Tuple[bytes, str]:
         return self.__encoder.encode(audio_bytes, ext) if self.__encoder else (audio_bytes, ext)
 
-    def _save(self, text: str, audio_bytes: bytes, ext: str) -> Path:
+    def __save(self, text: str, audio_bytes: bytes, ext: str) -> Path:
         self._output_dir.mkdir(parents=True, exist_ok=True)
         path = self._output_dir / f"{_slug(text)}_{time.strftime('%Y%m%d-%H%M%S')}{ext}"
         path.write_bytes(audio_bytes)

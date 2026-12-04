@@ -5,7 +5,6 @@ from src.infrastructure.ui.file_concatenator import (
     ConcatenatorSession,
     concatenate_files,
     concatenate_specific_files,
-    is_excluded,
     read_file_safe,
 )
 
@@ -92,11 +91,6 @@ def test_concatenate_skips_large_files():
         assert "small.py" in result
         assert "large.py" not in result or "too large" in result
 
-
-def test_is_excluded():
-    assert is_excluded(Path("__pycache__/test.py"), {"__pycache__"})
-    assert is_excluded(Path("src/__pycache__/test.py"), {"__pycache__"})
-    assert not is_excluded(Path("src/main.py"), {"__pycache__"})
 
 
 def test_read_file_safe_utf8():

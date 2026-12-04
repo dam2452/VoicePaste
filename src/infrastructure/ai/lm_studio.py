@@ -43,7 +43,7 @@ class LmStudioClient:
     def __init__(self, api_url: str, model_id: str = "") -> None:
         base = api_url.rstrip("/")
         self._base = base[:-3].rstrip("/") if base.endswith("/v1") else base
-        self._model_id = model_id
+        self.__model_id = model_id
 
     def is_running(self) -> bool:
         try:
@@ -67,14 +67,14 @@ class LmStudioClient:
         return self.state(model_id) == "loaded"
 
     def ensure_ready(self) -> bool:
-        if not self.ensure_server():
+        if not self.__ensure_server():
             return False
-        if self._model_id and not self.is_loaded(self._model_id):
-            log.model(f"Loading [bold]{self._model_id}[/bold] in LM Studio...")
-            self.load(self._model_id)
+        if self.__model_id and not self.is_loaded(self.__model_id):
+            log.model(f"Loading [bold]{self.__model_id}[/bold] in LM Studio...")
+            self.load(self.__model_id)
         return True
 
-    def ensure_server(self) -> bool:
+    def __ensure_server(self) -> bool:
         if self.is_running():
             return True
         return self.start_server()
@@ -84,7 +84,7 @@ class LmStudioClient:
         if lms:
             log.model("Starting the LM Studio server...")
             try:
-                self._run([lms, "server", "start"], _START_TIMEOUT)
+                self.__run([lms, "server", "start"], _START_TIMEOUT)
             except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
                 log.warn(f"lms server start failed: {str(exc)[:120]}")
             if self.__wait_for_server(_START_TIMEOUT):
@@ -103,12 +103,12 @@ class LmStudioClient:
         return self.__wait_for_server(_START_TIMEOUT)
 
     def load(self, model_id: str) -> None:
-        if not self.ensure_server():
+        if not self.__ensure_server():
             raise RuntimeError("LM Studio did not start")
-        self._run([self.__lms(), "load", model_id, "--yes"], _LOAD_TIMEOUT)
+        self.__run([self.__lms(), "load", model_id, "--yes"], _LOAD_TIMEOUT)
 
     def unload(self, model_id: str) -> None:
-        self._run([self.__lms(), "unload", model_id], _LOAD_TIMEOUT)
+        self.__run([self.__lms(), "unload", model_id], _LOAD_TIMEOUT)
 
     def __lms(self) -> str:
         lms = _lms_path()
@@ -125,7 +125,7 @@ class LmStudioClient:
         return False
 
     @staticmethod
-    def _run(command: List[str], timeout: int) -> None:
+    def __run(command: List[str], timeout: int) -> None:
         result = subprocess.run(
             command, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, check=False,
             **_popen_options(),

@@ -25,13 +25,13 @@ class VoiceLibrary:
         self.__index_file = self.__dir / "index.json"
 
     def list(self) -> List[Voice]:
-        return sorted(self._read().values(), key=lambda voice: voice.created_at)
+        return sorted(self.__read().values(), key=lambda voice: voice.created_at)
 
     def names(self) -> List[str]:
         return [voice.name for voice in self.list()]
 
     def get(self, name: str) -> Optional[Voice]:
-        return self._read().get(name)
+        return self.__read().get(name)
 
     def selected(self) -> Optional[str]:
         data = self.__read_meta()
@@ -47,22 +47,22 @@ class VoiceLibrary:
         clean = self.__clean_name(name)
         if not clean:
             raise ValueError("Voice name cannot be empty")
-        voices = self._read()
+        voices = self.__read()
         if clean.lower() in (name.lower() for name in voices):
             raise ValueError(f"Voice already exists: {clean}")
         file = f"{clean}.pt"
         save_prompt(str(self.__dir / file))
         voice = Voice(name=clean, ref_text=ref_text, file=file, created_at=time.time())
         voices[clean] = voice
-        self._write(voices)
+        self.__write(voices)
         return voice
 
     def delete(self, name: str) -> None:
-        voices = self._read()
+        voices = self.__read()
         voice = voices.pop(name, None)
         if voice is None:
             return
-        self._write(voices)
+        self.__write(voices)
         Path(self.__dir, voice.file).unlink(missing_ok=True)
         if self.selected() == name:
             self.select(None)
@@ -70,7 +70,7 @@ class VoiceLibrary:
     def path(self, voice: Voice) -> str:
         return str(self.__dir / voice.file)
 
-    def _read(self) -> Dict[str, Voice]:
+    def __read(self) -> Dict[str, Voice]:
         voices = {}
         for name, item in self.__read_meta().get("voices", {}).items():
             file = self.__dir / f"{name}.pt"
@@ -88,7 +88,7 @@ class VoiceLibrary:
         except (OSError, ValueError):
             return {}
 
-    def _write(self, voices: Dict[str, Voice]) -> None:
+    def __write(self, voices: Dict[str, Voice]) -> None:
         meta = self.__read_meta()
         meta["voices"] = {
             name: {"ref_text": voice.ref_text, "created_at": voice.created_at}

@@ -39,7 +39,7 @@ class TTSBackend(ABC):
 
 class EdgeTTSBackend(TTSBackend):
     def __init__(self, voice: str = "en-US-AriaNeural"):
-        self._voice = voice
+        self.__voice = voice
 
     def generate_audio(self, text: str) -> bytes:
         import edge_tts  # pylint: disable=import-outside-toplevel
@@ -47,7 +47,7 @@ class EdgeTTSBackend(TTSBackend):
         buf = io.BytesIO()
 
         async def _generate() -> None:
-            communicate = edge_tts.Communicate(text, self._voice)
+            communicate = edge_tts.Communicate(text, self.__voice)
             async for chunk in communicate.stream():
                 if chunk["type"] == "audio":
                     buf.write(chunk["data"])
@@ -62,17 +62,17 @@ class EdgeTTSBackend(TTSBackend):
 class OpenAICompatibleBackend(TTSBackend):
     def __init__(self, api_url: str, api_key: str = "", model: str = "", voice: str = ""):
         self._api_url = api_url.rstrip("/")
-        self._api_key = api_key
+        self.__api_key = api_key
         self._model = model
-        self._voice = voice
+        self.__voice = voice
 
     def generate_audio(self, text: str) -> bytes:
         url = f"{self._api_url}/audio/speech"
         headers: dict = {"Content-Type": "application/json"}
-        if self._api_key:
-            headers["Authorization"] = f"Bearer {self._api_key}"
+        if self.__api_key:
+            headers["Authorization"] = f"Bearer {self.__api_key}"
 
-        payload = {"model": self._model, "voice": self._voice, "input": text}
+        payload = {"model": self._model, "voice": self.__voice, "input": text}
         try:
             response = requests.post(url, json=payload, headers=headers, timeout=120)
         except RequestsConnectionError as exc:
@@ -96,28 +96,28 @@ class OmniVoiceBackend(TTSBackend):
         speed: Optional[float] = None,
     ):
         self._api_url = api_url.rstrip("/")
-        self._voice = voice
+        self.__voice = voice
         self._num_step = num_step
-        self._speed = speed
+        self.__speed = speed
 
     def set_speed(self, speed: Optional[float]) -> None:
-        self._speed = speed
+        self.__speed = speed
 
     def set_num_step(self, num_step: int) -> None:
         self._num_step = num_step
 
     def cache_profile(self) -> str:
-        return f"speed={self._speed}|voice={self._voice}|steps={self._num_step}"
+        return f"speed={self.__speed}|voice={self.__voice}|steps={self._num_step}"
 
     def generate_audio(self, text: str) -> bytes:
-        if self._voice and self._voice != "auto":
-            url = f"{self._api_url}/v1/tts/clone/{self._voice}"
+        if self.__voice and self.__voice != "auto":
+            url = f"{self._api_url}/v1/tts/clone/{self.__voice}"
         else:
             url = f"{self._api_url}/v1/tts/auto"
 
         payload: dict = {"text": text, "num_step": self._num_step}
-        if self._speed is not None:
-            payload["speed"] = self._speed
+        if self.__speed is not None:
+            payload["speed"] = self.__speed
 
         try:
             response = requests.post(url, json=payload, timeout=120)
@@ -134,7 +134,7 @@ class OmniVoiceBackend(TTSBackend):
 
 
 class GeminiTTSBackend(TTSBackend):
-    _SAMPLE_RATE = 24000
+    __SAMPLE_RATE = 24000
     __SAMPLE_WIDTH = 2
     __CHANNELS = 1
 
@@ -142,8 +142,8 @@ class GeminiTTSBackend(TTSBackend):
         self, api_key: str, voice: str = "Kore",
         model: str = "gemini-2.5-flash-preview-tts",
     ):
-        self._api_key = api_key
-        self._voice = voice
+        self.__api_key = api_key
+        self.__voice = voice
         self._model = model
 
     def generate_audio(self, text: str) -> bytes:
@@ -154,12 +154,12 @@ class GeminiTTSBackend(TTSBackend):
             speech_config=types.SpeechConfig(
                 voice_config=types.VoiceConfig(
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                        voice_name=self._voice,
+                        voice_name=self.__voice,
                     ),
                 ),
             ),
         )
-        response = gemini_generate(self._api_key, self._model, text, config)
+        response = gemini_generate(self.__api_key, self._model, text, config)
         pcm_data = response.candidates[0].content.parts[0].inline_data.data
         return self.__pcm_to_wav(pcm_data)
 
@@ -168,7 +168,7 @@ class GeminiTTSBackend(TTSBackend):
         wf = wave.open(buf, "wb")
         wf.setnchannels(self.__CHANNELS)
         wf.setsampwidth(self.__SAMPLE_WIDTH)
-        wf.setframerate(self._SAMPLE_RATE)
+        wf.setframerate(self.__SAMPLE_RATE)
         wf.writeframes(pcm)
         wf.close()
         return buf.getvalue()
@@ -181,9 +181,9 @@ class TTSEngine:
     def __init__(self) -> None:
         self._backend: Optional[TTSBackend] = None
         self._is_speaking = False
-        self._stop_event = threading.Event()
+        self.__stop_event = threading.Event()
         self.__playback_thread: Optional[threading.Thread] = None
-        self._lock = threading.Lock()
+        self.__lock = threading.Lock()
         self._stream = None
         self._device_id: Optional[int] = None
 
@@ -203,14 +203,14 @@ class TTSEngine:
         return self._backend.generate_audio(text), self._backend.audio_format()
 
     def speak(self, text: str) -> None:
-        with self._lock:
+        with self.__lock:
             if self._is_speaking:
                 return
             if self._backend is None:
                 raise RuntimeError("No TTS backend configured. Call set_backend() first.")
             self._is_speaking = True
 
-        self._stop_event.clear()
+        self.__stop_event.clear()
         self.__playback_thread = threading.Thread(
             target=self.__speak_worker, args=(text,), daemon=True,
         )
@@ -218,12 +218,12 @@ class TTSEngine:
         self.__playback_thread.join()
 
     def play_file(self, path: str) -> None:
-        with self._lock:
+        with self.__lock:
             if self._is_speaking:
                 return
             self._is_speaking = True
 
-        self._stop_event.clear()
+        self.__stop_event.clear()
         self.__playback_thread = threading.Thread(
             target=self.__play_file_worker, args=(path,), daemon=True,
         )
@@ -233,12 +233,12 @@ class TTSEngine:
     def stop(self) -> None:
         if not self._is_speaking:
             return
-        self._stop_event.set()
-        with self._lock:
+        self.__stop_event.set()
+        with self.__lock:
             self._is_speaking = False
 
     def shutdown(self) -> None:
-        self._stop_event.set()
+        self.__stop_event.set()
         if self.__playback_thread and self.__playback_thread.is_alive():
             self.__playback_thread.join(timeout=3.0)
         self._close_stream()
@@ -249,8 +249,8 @@ class TTSEngine:
             audio_bytes = self._backend.generate_audio(text)  # type: ignore[union-attr]
             ext = self._backend.audio_format()  # type: ignore[union-attr]
 
-            if self._stop_event.is_set():
-                with self._lock:
+            if self.__stop_event.is_set():
+                with self.__lock:
                     self._is_speaking = False
                 return
 
@@ -261,7 +261,7 @@ class TTSEngine:
             self.__play_file(tmp_path, delete_after=True)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             log.error(f"TTS error: {exc}")
-            with self._lock:
+            with self.__lock:
                 self._is_speaking = False
 
     def __play_file_worker(self, path: str) -> None:
@@ -269,7 +269,7 @@ class TTSEngine:
             self.__play_file(path, delete_after=False)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             log.error(f"TTS playback error: {exc}")
-            with self._lock:
+            with self.__lock:
                 self._is_speaking = False
 
     def _close_stream(self) -> None:
@@ -286,7 +286,7 @@ class TTSEngine:
             self._stream_wav(path)
         finally:
             self._close_stream()
-            with self._lock:
+            with self.__lock:
                 self._is_speaking = False
             if delete_after:
                 try:
@@ -309,7 +309,7 @@ class TTSEngine:
         self._stream = sd.RawOutputStream(samplerate=target, channels=channels, dtype=dtype, device=self._device_id)
         self._stream.start()
         for start in range(0, len(audio), frames_per_chunk):
-            if self._stop_event.is_set():
+            if self.__stop_event.is_set():
                 break
             self._stream.write(audio[start:start + frames_per_chunk].tobytes())
 

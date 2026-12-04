@@ -284,23 +284,23 @@ class LocalLlmBackend(SummarizerBackend):
         self.__model_file = model_file
         self.__runtime_dir = Path(runtime_dir) if runtime_dir else _default_runtime_dir()
         self.__context = context
-        self._unload_after_seconds = unload_after_seconds
+        self.__unload_after_seconds = unload_after_seconds
         self.__device = device
         self._proc: Optional[subprocess.Popen] = None
         self._port: Optional[int] = None
-        self._lock = threading.Lock()
+        self.__lock = threading.Lock()
         self._unload_timer: Optional[threading.Timer] = None
         atexit.register(self.__release)
 
     def summarize(self, text: str, system_prompt: str) -> str:
         port = self.__ensure_server()
         try:
-            return self._client(port).summarize(text, system_prompt)
+            return self.__client(port).summarize(text, system_prompt)
         except requests.HTTPError as exc:
             body = exc.response.text[:300] if exc.response is not None else ""
             raise RuntimeError(f"Local LLM rejected the request: {body}") from exc
         finally:
-            self._schedule_unload()
+            self.__schedule_unload()
 
     @property
     def model_name(self) -> str:
@@ -308,7 +308,7 @@ class LocalLlmBackend(SummarizerBackend):
 
     def set_model(self, model_repo: str, model_file: str) -> None:
         proc = None
-        with self._lock:
+        with self.__lock:
             if model_repo == self.__model_repo and model_file == self.__model_file:
                 return
             self.__model_repo = model_repo
@@ -323,7 +323,7 @@ class LocalLlmBackend(SummarizerBackend):
 
     def load(self) -> None:
         self.__ensure_server()
-        self._schedule_unload()
+        self.__schedule_unload()
 
     def unload(self) -> None:
         if self.__release() is None:
@@ -331,7 +331,7 @@ class LocalLlmBackend(SummarizerBackend):
         log.model("Local LLM unloaded")
 
     def __release(self) -> Optional[subprocess.Popen]:
-        with self._lock:
+        with self.__lock:
             ttl_timer.cancel(self._unload_timer)
             self._unload_timer = None
             proc, self._proc, self._port = self._proc, None, None
@@ -347,7 +347,7 @@ class LocalLlmBackend(SummarizerBackend):
         proc.kill()
         proc.wait(timeout=20)
 
-    def _client(self, port: int) -> OpenAICompatibleSummarizerBackend:
+    def __client(self, port: int) -> OpenAICompatibleSummarizerBackend:
         return OpenAICompatibleSummarizerBackend(
             api_url=f"http://127.0.0.1:{port}/v1",
             model=self.__model_file,
@@ -356,7 +356,7 @@ class LocalLlmBackend(SummarizerBackend):
         )
 
     def __ensure_server(self) -> int:
-        with self._lock:
+        with self.__lock:
             if self._proc is not None and self._proc.poll() is None and self._port is not None:
                 ttl_timer.cancel(self._unload_timer)
                 self._unload_timer = None
@@ -369,7 +369,7 @@ class LocalLlmBackend(SummarizerBackend):
                 if index:
                     log.warn(f"GPU runtime failed ({failure}); falling back to {label}, summaries will be slower")
                 try:
-                    self._start(variant, label)
+                    self.__start(variant, label)
                     return self._port
                 except Exception as e:  # pylint: disable=broad-exception-caught
                     failure = e
@@ -378,7 +378,7 @@ class LocalLlmBackend(SummarizerBackend):
                     log.error(f"Local LLM start on {label} failed: {e}")
             raise RuntimeError("Could not start the local LLM, see errors above") from failure
 
-    def _start(self, variant: str, label: str) -> None:
+    def __start(self, variant: str, label: str) -> None:
         platform = _PLATFORMS.get(sys.platform)
         if platform is None:
             exe = _system_server()
@@ -408,6 +408,6 @@ class LocalLlmBackend(SummarizerBackend):
             time.sleep(0.5)
         raise RuntimeError(f"llama-server did not become ready within {_START_TIMEOUT}s")
 
-    def _schedule_unload(self) -> None:
-        with self._lock:
-            self._unload_timer = ttl_timer.restart(self._unload_timer, self._unload_after_seconds, self.unload)
+    def __schedule_unload(self) -> None:
+        with self.__lock:
+            self._unload_timer = ttl_timer.restart(self._unload_timer, self.__unload_after_seconds, self.unload)

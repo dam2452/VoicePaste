@@ -55,45 +55,55 @@ class OsClipboard:
         return False
 
     @staticmethod
+    def __read_windows_file_paths() -> List[str]:
+        # pylint: disable=import-outside-toplevel
+        try:
+            import win32clipboard
+            win32clipboard.OpenClipboard()
+            try:
+                if not win32clipboard.IsClipboardFormatAvailable(win32clipboard.CF_HDROP):
+                    return []
+                files = win32clipboard.GetClipboardData(win32clipboard.CF_HDROP)
+                return [f for f in files or [] if Path(f).is_file()]
+            finally:
+                win32clipboard.CloseClipboard()
+        except Exception:  # pylint: disable=broad-exception-caught
+            return []
+        # pylint: enable=import-outside-toplevel
+
+    @staticmethod
+    def __read_macos_file_paths() -> List[str]:
+        # pylint: disable=import-outside-toplevel
+        try:
+            from AppKit import (
+                NSFilenamesPboardType,
+                NSPasteboard,
+            )
+            pasteboard = NSPasteboard.generalPasteboard()
+            if NSFilenamesPboardType not in pasteboard.types():
+                return []
+            files = pasteboard.propertyListForType_(NSFilenamesPboardType)
+            return [f for f in files or [] if Path(f).is_file()]
+        except Exception:  # pylint: disable=broad-exception-caught
+            return []
+        # pylint: enable=import-outside-toplevel
+
+    @staticmethod
+    def __paths_from_text() -> List[str]:
+        text = OsClipboard.read_text()
+        if not text:
+            return []
+        return [
+            cleaned for line in text.strip().split('\n')
+            if Path(cleaned := line.strip().strip('"').strip("'")).is_file()
+        ]
+
+    @staticmethod
     def read_file_paths() -> List[str]:
-        file_paths = []
-
         if sys.platform == 'win32':
-            # pylint: disable=import-outside-toplevel
-            try:
-                import win32clipboard
-                win32clipboard.OpenClipboard()
-                try:
-                    if win32clipboard.IsClipboardFormatAvailable(win32clipboard.CF_HDROP):
-                        files = win32clipboard.GetClipboardData(win32clipboard.CF_HDROP)
-                        if files:
-                            file_paths = [f for f in files if Path(f).is_file()]
-                finally:
-                    win32clipboard.CloseClipboard()
-            except Exception:  # pylint: disable=broad-exception-caught
-                pass
-            # pylint: enable=import-outside-toplevel
+            file_paths = OsClipboard.__read_windows_file_paths()
         elif sys.platform == 'darwin':
-            # pylint: disable=import-outside-toplevel
-            try:
-                from AppKit import (
-                    NSFilenamesPboardType,
-                    NSPasteboard,
-                )
-                pasteboard = NSPasteboard.generalPasteboard()
-                if NSFilenamesPboardType in pasteboard.types():
-                    files = pasteboard.propertyListForType_(NSFilenamesPboardType)
-                    if files:
-                        file_paths = [f for f in files if Path(f).is_file()]
-            except Exception:  # pylint: disable=broad-exception-caught
-                pass
-
-        if not file_paths:
-            text = OsClipboard.read_text()
-            if text:
-                file_paths = [
-                    cleaned for line in text.strip().split('\n')
-                    if Path(cleaned := line.strip().strip('"').strip("'")).is_file()
-                ]
-
-        return file_paths
+            file_paths = OsClipboard.__read_macos_file_paths()
+        else:
+            file_paths = []
+        return file_paths or OsClipboard.__paths_from_text()

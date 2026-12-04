@@ -18,17 +18,17 @@ class TranscribeClipboardUseCase:
         transcribe_paths: Callable[[], None],
         scrape_url: Callable[[], bool],
     ) -> None:
-        self._clipboard = clipboard
+        self.__clipboard = clipboard
         self._downloader = downloader
         self.__transcribe_url = transcribe_url
         self.__transcribe_paths = transcribe_paths
         self.__scrape_url = scrape_url
 
     def execute(self) -> None:
-        if self._clipboard.read_file_paths():
+        if self.__clipboard.read_file_paths():
             self.__transcribe_paths()
             return
-        url = self._clipboard.read_text().strip().strip('"')
+        url = self.__clipboard.read_text().strip().strip('"')
         if self._downloader.is_valid_url(url):
             if self._downloader.is_media_site(url) or not self.__scrape_url():
                 self.__transcribe_url()

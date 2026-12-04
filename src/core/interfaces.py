@@ -1,7 +1,5 @@
 from typing import (
-    Callable,
     Dict,
-    FrozenSet,
     List,
     Optional,
     Protocol,
@@ -89,10 +87,3 @@ class ITTSEngine(Protocol):
 @runtime_checkable
 class ISummarizer(Protocol):
     def summarize(self, text: str, system_prompt: str = "") -> str: ...
-
-
-@runtime_checkable
-class IHotkeyManager(Protocol):
-    def bind(self, key_char: str, callback: Callable[[], None], modifiers: FrozenSet[str]) -> None: ...
-    def start(self) -> None: ...
-    def stop(self) -> None: ...

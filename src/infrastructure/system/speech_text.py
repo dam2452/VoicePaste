@@ -5,7 +5,7 @@ from typing import (
     Optional,
 )
 
-TEXT_FILES = (".md", ".markdown", ".mdx", ".txt", ".rst")
+_TEXT_FILES = (".md", ".markdown", ".mdx", ".txt", ".rst")
 _FILE_ENCODINGS = ("utf-8-sig", "cp1250", "latin-1")
 _SKIPPED = {"pre", "script", "style", "svg", "noscript", "iframe", "sup"}
 _CELLS = ("td", "th")
@@ -85,6 +85,7 @@ class _SpokenText(HTMLParser):
             self.__emit(", ".join(cells))
         self.__close_sentence()
 
+    # dead-code: keep - HTMLParser framework hook, called by the parser during feed()
     def handle_starttag(self, tag, _attrs) -> None:
         if tag in _SKIPPED:
             self.__skipped += 1
@@ -100,6 +101,7 @@ class _SpokenText(HTMLParser):
         elif tag in _BLOCKS:
             self.__emit("\n")
 
+    # dead-code: keep - HTMLParser framework hook, called by the parser during feed()
     def handle_endtag(self, tag) -> None:
         if tag in _SKIPPED:
             self.__skipped = max(self.__skipped - 1, 0)
@@ -121,6 +123,7 @@ class _SpokenText(HTMLParser):
         elif tag in _BLOCKS:
             self.__emit("\n")
 
+    # dead-code: keep - HTMLParser framework hook, called by the parser during feed()
     def handle_data(self, data) -> None:
         if self.__skipped:
             return
@@ -177,7 +180,7 @@ def _strip_front_matter(text: str) -> str:
 
 def read_text_file(path: str) -> Optional[str]:
     file = Path(path)
-    if file.suffix.lower() not in TEXT_FILES or not file.is_file():
+    if file.suffix.lower() not in _TEXT_FILES or not file.is_file():
         return None
     for encoding in _FILE_ENCODINGS:
         try:

@@ -4,25 +4,17 @@ from typing import (
     Sequence,
 )
 
-from PIL import (
-    Image,
-    ImageDraw,
-)
+from PIL import Image
 import pystray
+
+from src.infrastructure.ui import tray_icon_image
 
 from src.application.services.model_manager import ManagedModel
 from src.hotkeys import label
 
 
 class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-arguments,too-many-locals
-    ICON_SIZE = 256
-    STATUSES = {
-        "idle": ((31, 41, 51), "spark"),
-        "recording": ((229, 72, 77), "record"),
-        "downloading": ((62, 99, 221), "download"),
-        "processing": ((240, 140, 0), "progress"),
-        "speaking": ((142, 78, 198), "speaker"),
-    }
+    STATUSES = tray_icon_image.STATUSES
 
     def __init__(
         self,
@@ -63,109 +55,45 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
     ):
         self.on_quit = on_quit
         self.on_toggle_recording = on_toggle_recording
-        self.on_toggle_keep_model = on_toggle_keep_model
+        self.__on_toggle_keep_model = on_toggle_keep_model
         self.get_model_status = get_model_status
-        self.on_transcribe_youtube = on_transcribe_youtube
-        self.on_transcribe_file = on_transcribe_file
-        self.on_transcribe_clipboard = on_transcribe_clipboard
-        self.on_concat_folder = on_concat_folder
-        self.on_set_gpu_profile = on_set_gpu_profile
-        self.get_gpu_profile = get_gpu_profile
-        self.whisper_models = list(whisper_models)
-        self.get_whisper_model = get_whisper_model
-        self.on_set_whisper_model = on_set_whisper_model
-        self.llm_models = list(llm_models)
-        self.get_llm_model = get_llm_model
-        self.on_set_llm_model = on_set_llm_model
-        self.on_show_history = on_show_history
-        self.on_file_concatenator = on_file_concatenator
-        self.on_tts = on_tts
-        self.on_audio_file = on_audio_file
-        self.on_summarize = on_summarize
-        self.on_open_app = on_open_app
+        self.__on_transcribe_youtube = on_transcribe_youtube
+        self.__on_transcribe_file = on_transcribe_file
+        self.__on_transcribe_clipboard = on_transcribe_clipboard
+        self.__on_concat_folder = on_concat_folder
+        self.__on_set_gpu_profile = on_set_gpu_profile
+        self.__get_gpu_profile = get_gpu_profile
+        self.__whisper_models = list(whisper_models)
+        self.__get_whisper_model = get_whisper_model
+        self.__on_set_whisper_model = on_set_whisper_model
+        self.__llm_models = list(llm_models)
+        self.__get_llm_model = get_llm_model
+        self.__on_set_llm_model = on_set_llm_model
+        self.__on_show_history = on_show_history
+        self.__on_file_concatenator = on_file_concatenator
+        self.__on_tts = on_tts
+        self.__on_audio_file = on_audio_file
+        self.__on_summarize = on_summarize
+        self.__on_open_app = on_open_app
         self.models = list(models)
-        self.model_state = model_state
-        self.on_model_action = on_model_action
+        self.__model_state = model_state
+        self.__on_model_action = on_model_action
         self.voices = voices
-        self.get_voice = get_voice
-        self.on_select_voice = on_select_voice
-        self.speeds = list(speeds)
+        self.__get_voice = get_voice
+        self.__on_select_voice = on_select_voice
+        self.__speeds = list(speeds)
         self.get_speed = get_speed
         self.on_set_speed = on_set_speed
-        self.qualities = list(qualities)
+        self.__qualities = list(qualities)
         self.get_quality = get_quality
         self.on_set_quality = on_set_quality
         self.icon = None
         self.status = "idle"
-        self.thread = None
+        self.__thread = None
         self.keep_model_enabled = False
 
     def create_icon_image(self, status: str = "idle") -> Image.Image:
-        color, glyph = self.STATUSES.get(status, self.STATUSES["idle"])
-        size = self.ICON_SIZE
-        image = Image.new("RGBA", (size, size), color=(255, 255, 255, 0))
-        draw = ImageDraw.Draw(image)
-        draw.rounded_rectangle([0, 0, size - 1, size - 1], radius=size * 23 // 100, fill=color + (255,))
-        getattr(self, f"_draw_{glyph}")(draw, size)
-        return image
-
-    @staticmethod
-    def _draw_spark(draw: ImageDraw.ImageDraw, size: int) -> None:
-        cx = cy = size / 2
-        reach, waist = size * 0.30, size * 0.065
-        white = (255, 255, 255, 255)
-        draw.polygon(
-            [
-                (cx, cy - reach), (cx + waist, cy - waist), (cx + reach, cy), (cx + waist, cy + waist),
-                (cx, cy + reach), (cx - waist, cy + waist), (cx - reach, cy), (cx - waist, cy - waist),
-            ],
-            fill=white,
-        )
-        draw.ellipse([size * 0.68, size * 0.15, size * 0.82, size * 0.29], fill=(52, 211, 153, 255))
-
-    @staticmethod
-    def _draw_record(draw: ImageDraw.ImageDraw, size: int) -> None:
-        c, r = size / 2, size * 0.21
-        draw.ellipse([c - r, c - r, c + r, c + r], fill=(255, 255, 255, 255))
-
-    @staticmethod
-    def _draw_download(draw: ImageDraw.ImageDraw, size: int) -> None:
-        white = (255, 255, 255, 255)
-        cx = size / 2
-        width = size * 0.075
-        top, bottom = size * 0.24, size * 0.56
-        half_head = size * 0.17
-        draw.rounded_rectangle(
-            [cx - width / 2, top, cx + width / 2, bottom + width], radius=width / 2, fill=white,
-        )
-        draw.polygon([(cx - half_head, bottom), (cx + half_head, bottom), (cx, size * 0.78)], fill=white)
-        draw.rounded_rectangle(
-            [size * 0.25, size * 0.82, size * 0.75, size * 0.82 + width], radius=width / 2, fill=white,
-        )
-
-    @staticmethod
-    def _draw_progress(draw: ImageDraw.ImageDraw, size: int) -> None:
-        r = size * 0.26
-        c = size / 2
-        draw.arc([c - r, c - r, c + r, c + r], start=300, end=240, fill=(255, 255, 255, 110), width=int(size * 0.08))
-        draw.arc([c - r, c - r, c + r, c + r], start=300, end=150, fill=(255, 255, 255, 255), width=int(size * 0.08))
-
-    @staticmethod
-    def _draw_speaker(draw: ImageDraw.ImageDraw, size: int) -> None:
-        white = (255, 255, 255, 255)
-        cx, cy = size * 0.44, size / 2
-        draw.polygon(
-            [
-                (cx - size * 0.16, cy - size * 0.08), (cx - size * 0.06, cy - size * 0.08),
-                (cx + size * 0.06, cy - size * 0.19), (cx + size * 0.06, cy + size * 0.19),
-                (cx - size * 0.06, cy + size * 0.08), (cx - size * 0.16, cy + size * 0.08),
-            ],
-            fill=white,
-        )
-        for i, reach in enumerate((0.12, 0.21)):
-            r = size * reach
-            ox = cx + size * 0.06
-            draw.arc([ox - r, cy - r, ox + r, cy + r], start=-45, end=45, fill=white, width=int(size * (0.07 - i * 0.012)))
+        return tray_icon_image.create_icon_image(status)
 
     def start(self):
         self.icon = pystray.Icon(
@@ -174,8 +102,8 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
             "AIToys - Ready",
             menu=self._menu(),
         )
-        self.thread = threading.Thread(target=self.icon.run, daemon=True)
-        self.thread.start()
+        self.__thread = threading.Thread(target=self.icon.run, daemon=True)
+        self.__thread.start()
 
     def _menu(self):
         def item(text, action, hotkey=None, enabled=True):
@@ -197,34 +125,34 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                 "Transcribe",
                 item(
                     "Link, article or files from clipboard", self.__transcribe_clipboard_action,
-                    label("transcribe"), bool(self.on_transcribe_clipboard),
+                    label("transcribe"), bool(self.__on_transcribe_clipboard),
                 ),
-                item("Video link...", self.__transcribe_youtube_action, enabled=bool(self.on_transcribe_youtube)),
-                item("Audio or video file...", self.__transcribe_file_action, enabled=bool(self.on_transcribe_file)),
+                item("Video link...", self.__transcribe_youtube_action, enabled=bool(self.__on_transcribe_youtube)),
+                item("Audio or video file...", self.__transcribe_file_action, enabled=bool(self.__on_transcribe_file)),
             ),
             group(
                 "Text",
-                item("Concatenate files from clipboard", self.__file_concatenator_action, label("concat"), bool(self.on_file_concatenator)),
-                item("Concatenate a folder...", self.__concat_folder_action, enabled=bool(self.on_concat_folder)),
-                item("Summarize clipboard", self.__summarize_action, label("summarize"), bool(self.on_summarize)),
+                item("Concatenate files from clipboard", self.__file_concatenator_action, label("concat"), bool(self.__on_file_concatenator)),
+                item("Concatenate a folder...", self.__concat_folder_action, enabled=bool(self.__on_concat_folder)),
+                item("Summarize clipboard", self.__summarize_action, label("summarize"), bool(self.__on_summarize)),
             ),
             group(
                 "Speech",
-                item("Read clipboard aloud", self.__tts_action, label("tts"), bool(self.on_tts)),
-                item("Clipboard as audio file", self.__audio_file_action, label("audio_file"), bool(self.on_audio_file)),
+                item("Read clipboard aloud", self.__tts_action, label("tts"), bool(self.__on_tts)),
+                item("Clipboard as audio file", self.__audio_file_action, label("audio_file"), bool(self.__on_audio_file)),
                 *([self.__voice_menu()] if self.voices else []),
-                *([self.__speed_menu()] if self.speeds else []),
-                *([self.__quality_menu()] if self.qualities else []),
+                *([self.__speed_menu()] if self.__speeds else []),
+                *([self.__quality_menu()] if self.__qualities else []),
             ),
             pystray.Menu.SEPARATOR,
             *([group("Models", *[self.__model_item(model) for model in self.models])] if self.models else []),
-            item("History...", self.__show_history_action, enabled=bool(self.on_show_history)),
+            item("History...", self.__show_history_action, enabled=bool(self.__on_show_history)),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(
                 "Keep Whisper in memory",
                 self.__toggle_keep_model_action,
                 checked=lambda _: self.keep_model_enabled,
-                enabled=bool(self.on_toggle_keep_model),
+                enabled=bool(self.__on_toggle_keep_model),
             ),
             pystray.MenuItem(
                 "GPU profile",
@@ -242,10 +170,14 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                         radio=True,
                     ),
                 ),
-                enabled=bool(self.on_set_gpu_profile),
+                enabled=bool(self.__on_set_gpu_profile),
             ),
-            *([self.__choice_menu("Whisper model", self.whisper_models, self.get_whisper_model, self.on_set_whisper_model)] if self.whisper_models else []),
-            *([self.__choice_menu("Prep LLM", self.llm_models, self.get_llm_model, self.on_set_llm_model)] if self.llm_models else []),
+            *([
+                self.__choice_menu("Whisper model", self.__whisper_models, self.__get_whisper_model, self.__on_set_whisper_model)
+            ] if self.__whisper_models else []),
+            *([
+                self.__choice_menu("Prep LLM", self.__llm_models, self.__get_llm_model, self.__on_set_llm_model)
+            ] if self.__llm_models else []),
             pystray.Menu.SEPARATOR,
             item("Exit", self.__quit_action),
         )
@@ -266,13 +198,13 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
 
     def __model_item(self, model: ManagedModel) -> "pystray.MenuItem":
         def run(action: str):
-            return lambda: self.on_model_action(model.name, action)
+            return lambda: self.__on_model_action(model.name, action)
 
         def enabled(action: str):
-            return lambda _: getattr(model, action) is not None and not self.model_state(model.name).endswith("...")
+            return lambda _: getattr(model, action) is not None and not self.__model_state(model.name).endswith("...")
 
         return pystray.MenuItem(
-            lambda _: f"{model.name}: {self.model_state(model.name)}",
+            lambda _: f"{model.name}: {self.__model_state(model.name)}",
             pystray.Menu(
                 pystray.MenuItem("Load", run("load"), enabled=enabled("load")),
                 pystray.MenuItem("Unload", run("unload"), enabled=enabled("unload")),
@@ -281,7 +213,7 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
 
     def __voice_menu(self) -> "pystray.MenuItem":
         def pick(name):
-            return lambda: (self.on_select_voice(name), self.refresh_menu())
+            return lambda: (self.__on_select_voice(name), self.refresh_menu())
 
         names = ["Auto"] + self.voices()
         items = []
@@ -289,7 +221,7 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
             value = None if name == "Auto" else name
             items.append(pystray.MenuItem(
                 name, pick(value), radio=True,
-                checked=lambda _, v=value: (self.get_voice() or None) == v,
+                checked=lambda _, v=value: (self.__get_voice() or None) == v,
             ))
         return pystray.MenuItem("Voice", pystray.Menu(*items))
 
@@ -317,7 +249,7 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                 pystray.MenuItem(
                     f"{value}x", pick(value), radio=True, checked=lambda _, v=value: self.get_speed() == v,
                 )
-                for value in self.speeds
+                for value in self.__speeds
             ]),
         )
 
@@ -331,7 +263,7 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
                 pystray.MenuItem(
                     value.capitalize(), pick(value), radio=True, checked=lambda _, v=value: self.get_quality() == v,
                 )
-                for value in self.qualities
+                for value in self.__qualities
             ]),
         )
 
@@ -341,65 +273,65 @@ class TrayIcon:  # pylint: disable=too-many-instance-attributes,too-many-argumen
             self.icon.update_menu()
 
     def __open_app_action(self, _=None):
-        if self.on_open_app:
-            self.on_open_app()
+        if self.__on_open_app:
+            self.__on_open_app()
 
     def __toggle_recording_action(self, _=None):
         if self.on_toggle_recording:
             self.on_toggle_recording()
 
     def __toggle_keep_model_action(self, _=None):
-        if self.on_toggle_keep_model:
+        if self.__on_toggle_keep_model:
             self.keep_model_enabled = not self.keep_model_enabled
-            self.on_toggle_keep_model()
+            self.__on_toggle_keep_model()
             if self.icon:
                 self.icon.update_menu()
 
     def __transcribe_clipboard_action(self, _=None):
-        if self.on_transcribe_clipboard:
-            self.on_transcribe_clipboard()
+        if self.__on_transcribe_clipboard:
+            self.__on_transcribe_clipboard()
 
     def __transcribe_youtube_action(self, _=None):
-        if self.on_transcribe_youtube:
-            self.on_transcribe_youtube()
+        if self.__on_transcribe_youtube:
+            self.__on_transcribe_youtube()
 
     def __transcribe_file_action(self, _=None):
-        if self.on_transcribe_file:
-            self.on_transcribe_file()
+        if self.__on_transcribe_file:
+            self.__on_transcribe_file()
 
     def __concat_folder_action(self, _=None):
-        if self.on_concat_folder:
-            self.on_concat_folder()
+        if self.__on_concat_folder:
+            self.__on_concat_folder()
 
     def __file_concatenator_action(self, _=None):
-        if self.on_file_concatenator:
-            self.on_file_concatenator()
+        if self.__on_file_concatenator:
+            self.__on_file_concatenator()
 
     def __tts_action(self, _=None):
-        if self.on_tts:
-            self.on_tts()
+        if self.__on_tts:
+            self.__on_tts()
 
     def __audio_file_action(self, _=None):
-        if self.on_audio_file:
-            self.on_audio_file()
+        if self.__on_audio_file:
+            self.__on_audio_file()
 
     def __summarize_action(self, _=None):
-        if self.on_summarize:
-            self.on_summarize()
+        if self.__on_summarize:
+            self.__on_summarize()
 
     def __show_history_action(self, _=None):
-        if self.on_show_history:
-            self.on_show_history()
+        if self.__on_show_history:
+            self.__on_show_history()
 
     def __set_gpu_profile_action(self, profile: str):
-        if self.on_set_gpu_profile:
-            self.on_set_gpu_profile(profile)
+        if self.__on_set_gpu_profile:
+            self.__on_set_gpu_profile(profile)
             if self.icon:
                 self.icon.update_menu()
 
     def __is_gpu_profile(self, profile: str) -> bool:
-        if self.get_gpu_profile:
-            return self.get_gpu_profile() == profile
+        if self.__get_gpu_profile:
+            return self.__get_gpu_profile() == profile
         return False
 
     def __quit_action(self, _=None):

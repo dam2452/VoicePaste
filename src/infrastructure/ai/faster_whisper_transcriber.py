@@ -1,6 +1,5 @@
 import gc
 import threading
-import time
 from typing import Optional
 
 from faster_whisper import WhisperModel
@@ -28,24 +27,23 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
         self.keep_model_loaded = keep_model_loaded
         self.move_to_ram_after_seconds = move_to_ram_after_seconds
         self.unload_after_seconds = unload_after_seconds
-        self.last_used_time = None
         self.ram_timer: Optional[threading.Timer] = None
         self.disk_timer: Optional[threading.Timer] = None
-        self.lock = threading.Lock()
+        self.__lock = threading.Lock()
         self.preload_thread: Optional[threading.Thread] = None
         self.is_preloading = False
         self.beam_size = 5
-        self.patience = 1.0
+        self.__patience = 1.0
         self.temperature = 0.0
-        self.compression_ratio_threshold = 2.4
-        self.log_prob_threshold = -1.0
-        self.no_speech_threshold = 0.6
+        self.__compression_ratio_threshold = 2.4
+        self.__log_prob_threshold = -1.0
+        self.__no_speech_threshold = 0.6
 
     def set_model_size(self, model_size: str) -> None:
         if model_size == self.model_size:
             return
         was_loaded = self.model is not None
-        with self.lock:
+        with self.__lock:
             self.model_size = model_size
             if self.model is not None:
                 self.model = None
@@ -65,7 +63,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
         return "Unknown"
 
     def load_model(self, target_device: Optional[str] = None) -> None:
-        with self.lock:
+        with self.__lock:
             if self.model is not None:
                 return
             device = target_device or self.preferred_device
@@ -97,7 +95,6 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
             log.model("Moving model CPU -> GPU for transcription...")
             self._move_to_gpu()
 
-        self.last_used_time = time.time()
         self.__cancel_all_timers()
 
         samples = audio.data
@@ -106,11 +103,11 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
             samples,
             language=language,
             beam_size=self.beam_size,
-            patience=self.patience,
+            patience=self.__patience,
             temperature=self.temperature,
-            compression_ratio_threshold=self.compression_ratio_threshold,
-            log_prob_threshold=self.log_prob_threshold,
-            no_speech_threshold=self.no_speech_threshold,
+            compression_ratio_threshold=self.__compression_ratio_threshold,
+            log_prob_threshold=self.__log_prob_threshold,
+            no_speech_threshold=self.__no_speech_threshold,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 500},
         )
@@ -144,7 +141,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
             self.preload_thread.start()
 
     def unload_model(self) -> None:
-        with self.lock:
+        with self.__lock:
             if self.model is not None:
                 log.model("Unloading model from memory...")
                 self.model = None
@@ -159,7 +156,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
         self.unload_model()
 
     def _move_to_cpu(self) -> None:
-        with self.lock:
+        with self.__lock:
             if self.model is not None and self.current_device == "cuda":
                 log.model("Moving model VRAM -> RAM (GPU -> CPU)...")
                 self.model = None
@@ -169,7 +166,7 @@ class FasterWhisperTranscriber:  # pylint: disable=too-many-instance-attributes
                 log.model("Model moved to RAM (CPU)")
 
     def _move_to_gpu(self) -> None:
-        with self.lock:
+        with self.__lock:
             if self.model is not None and self.current_device == "cpu" and self.preferred_device == "cuda":
                 log.model("Moving model RAM -> VRAM (CPU -> GPU)...")
                 self.model = None

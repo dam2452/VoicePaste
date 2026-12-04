@@ -16,6 +16,7 @@ class LocalFileProcessor:
 
     def __init__(self) -> None:
         self._temp_dir = Path(tempfile.gettempdir())
+        self.__temp_wav = self._temp_dir / 'aitoys_local_audio.wav'
 
     def is_valid_path(self, path: str) -> bool:
         if not path or not isinstance(path, str):
@@ -24,6 +25,32 @@ class LocalFileProcessor:
         file_path = Path(cleaned)
         return file_path.is_file() and file_path.suffix.lower() in self._SUPPORTED_AUDIO | self._SUPPORTED_VIDEO
 
+    def __remove_temp_wav(self) -> None:
+        try:
+            if self.__temp_wav.exists():
+                self.__temp_wav.unlink()
+        except Exception:  # pylint: disable=broad-exception-caught
+            pass
+
+    def __convert_with_ffmpeg(self, file_path: Path, filename: str) -> Optional[AudioData]:
+        log.audio_info(f"Extracting audio with FFmpeg: {filename}")
+        timeout = max(300, 2 * file_path.stat().st_size // (1024 * 1024))
+        result = subprocess.run(
+            [
+                'ffmpeg', '-i', str(file_path), '-vn', '-acodec', 'pcm_s16le',
+                '-ar', '16000', '-ac', '1', '-y', str(self.__temp_wav),
+            ],
+            capture_output=True, text=True, encoding='utf-8', errors='replace',
+            timeout=timeout, check=False,
+        )
+        if result.returncode != 0:
+            log.error(f"FFmpeg error: {result.stderr[:200]}")
+            return None
+        if not self.__temp_wav.exists():
+            log.error("Audio extraction failed - output file not created")
+            return None
+        return wavfile.read(str(self.__temp_wav))
+
     def process(self, path: str) -> Optional[AudioData]:
         cleaned = path.strip().strip('"').strip("'")
         if not self.is_valid_path(cleaned):
@@ -31,36 +58,18 @@ class LocalFileProcessor:
             return None
 
         file_path = Path(cleaned)
-        temp_wav = self._temp_dir / 'aitoys_local_audio.wav'
         ext = file_path.suffix.lower()
         filename = file_path.name
-
-        try:
-            if temp_wav.exists():
-                temp_wav.unlink()
-        except Exception:  # pylint: disable=broad-exception-caught
-            pass
+        self.__remove_temp_wav()
 
         # pylint: disable=too-many-try-statements
         try:
-            if ext in self._SUPPORTED_VIDEO or ext != '.wav':
-                log.audio_info(f"Extracting audio with FFmpeg: {filename}")
-                timeout = max(300, 2 * file_path.stat().st_size // (1024 * 1024))
-                result = subprocess.run(
-                    [
-                        'ffmpeg', '-i', str(file_path), '-vn', '-acodec', 'pcm_s16le',
-                        '-ar', '16000', '-ac', '1', '-y', str(temp_wav),
-                    ],
-                    capture_output=True, text=True, encoding='utf-8', errors='replace',
-                    timeout=timeout, check=False,
-                )
-                if result.returncode != 0:
-                    log.error(f"FFmpeg error: {result.stderr[:200]}")
+            needs_conversion = ext in self._SUPPORTED_VIDEO or ext != '.wav'
+            if needs_conversion:
+                loaded = self.__convert_with_ffmpeg(file_path, filename)
+                if loaded is None:
                     return None
-                if not temp_wav.exists():
-                    log.error("Audio extraction failed - output file not created")
-                    return None
-                sample_rate, audio = wavfile.read(str(temp_wav))
+                sample_rate, audio = loaded
             else:
                 log.audio_info(f"Loading WAV: {filename}")
                 sample_rate, audio = wavfile.read(str(file_path))
@@ -69,32 +78,19 @@ class LocalFileProcessor:
                 log.audio_info(f"Resampling {sample_rate} Hz -> 16000 Hz")
             audio, sample_rate = normalize_audio(audio, sample_rate, 16000)
 
-            try:
-                if temp_wav.exists() and file_path != temp_wav:
-                    temp_wav.unlink()
-            except Exception:  # pylint: disable=broad-exception-caught
-                pass
+            self.__remove_temp_wav()
 
             log.audio_info(f"Ready: {len(audio)/sample_rate:.1f}s @ {sample_rate} Hz")
             return AudioData(data=audio, sample_rate=sample_rate, source_name=filename)
 
         except subprocess.TimeoutExpired:
-            log.error(f"FFmpeg timeout after {timeout}s - file too large or FFmpeg stalled")
+            log.error("FFmpeg timeout - file too large or FFmpeg stalled")
             self.cleanup()
             return None
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"File processing error: {e}")
-            try:
-                if temp_wav.exists():
-                    temp_wav.unlink()
-            except Exception:  # pylint: disable=broad-exception-caught
-                pass
+            self.__remove_temp_wav()
             return None
 
     def cleanup(self) -> None:
-        temp_wav = self._temp_dir / 'aitoys_local_audio.wav'
-        try:
-            if temp_wav.exists():
-                temp_wav.unlink()
-        except Exception:  # pylint: disable=broad-exception-caught
-            pass
+        self.__remove_temp_wav()

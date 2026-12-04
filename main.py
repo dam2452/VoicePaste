@@ -6,6 +6,7 @@ import threading
 from typing import (
     Dict,
     List,
+    NamedTuple,
     Optional,
 )
 
@@ -98,25 +99,23 @@ from src.infrastructure.ui.dialogs import (
     show_file_dialog,
     show_youtube_dialog,
 )
-from src.infrastructure.ui.file_concatenator import (
-    ConcatenatorSession,
-    show_concatenator_dialog,
-)
+from src.infrastructure.ui.file_concatenator import ConcatenatorSession
+from src.infrastructure.ui.file_concatenator_dialog import show_concatenator_dialog
 from src.infrastructure.ui.history_window import HistoryWindow
 from src.infrastructure.ui.hotkey_manager import HotkeyManager
 from src.infrastructure.ui.tray_icon import TrayIcon
 from src.infrastructure.ui.voice_dialog import open_voice_dialog
 
 
-QUALITY_STEPS = {"low": 32, "high": 64}
-QUALITY_VALUES = tuple(QUALITY_STEPS)
+_QUALITY_STEPS = {"low": 32, "high": 64}
+_QUALITY_VALUES = tuple(_QUALITY_STEPS)
 
 
 def _num_step() -> int:
     explicit = env_get("TTS_NUM_STEP", "")
     if explicit:
         return int(explicit)
-    return QUALITY_STEPS[env_get("TTS_QUALITY", "high")]
+    return _QUALITY_STEPS[env_get("TTS_QUALITY", "high")]
 
 
 def _build_tts_backend(transcribe=None):
@@ -157,13 +156,23 @@ def _build_tts_backend(transcribe=None):
     )
 
 
-_LLM_MODELS = {  # pylint: disable=consider-using-namedtuple-or-dataclass
-    "gemma-4-12b": ("unsloth/gemma-4-12b-it-GGUF", "gemma-4-12b-it-UD-Q4_K_XL.gguf"),
-    "gemma-4-26b-a4b": ("unsloth/gemma-4-26B-A4B-it-GGUF", "gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf"),
+class LlmModel(NamedTuple):
+    repo: str
+    model_file: str
+
+
+_LLM_MODELS = {
+    "gemma-4-12b": LlmModel("unsloth/gemma-4-12b-it-GGUF", "gemma-4-12b-it-UD-Q4_K_XL.gguf"),
+    "gemma-4-26b-a4b": LlmModel("unsloth/gemma-4-26B-A4B-it-GGUF", "gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf"),
 }
+class GpuPreset(NamedTuple):
+    whisper: str
+    llm: str
+
+
 _GPU_PRESETS = {
-    "standard": {"whisper": "turbo", "llm": "gemma-4-12b"},
-    "high_end": {"whisper": "large-v3", "llm": "gemma-4-26b-a4b"},
+    "standard": GpuPreset(whisper="turbo", llm="gemma-4-12b"),
+    "high_end": GpuPreset(whisper="large-v3", llm="gemma-4-26b-a4b"),
 }
 _WHISPER_MODELS = [("turbo", "Turbo (fast)"), ("large-v3", "Large-v3 (best quality)")]
 
@@ -301,7 +310,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     gpu_profile = app_settings.get("gpu_profile") or args.gpu_profile
     if gpu_profile not in _GPU_PRESETS:
         gpu_profile = "standard"
-    whisper_model = app_settings.get("whisper_model") or _GPU_PRESETS[gpu_profile]["whisper"]
+    whisper_model = app_settings.get("whisper_model") or _GPU_PRESETS[gpu_profile].whisper
     transcriber = FasterWhisperTranscriber(
         model_size=whisper_model,
         keep_model_loaded=args.keep_model_loaded,
@@ -358,13 +367,13 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         return app_settings.get("tts_quality", env_get("TTS_QUALITY", "high"))
 
     def _set_quality(value: str) -> None:
-        tts_backend.set_num_step(QUALITY_STEPS[value])
+        tts_backend.set_num_step(_QUALITY_STEPS[value])
         app_settings.set_value("tts_quality", value)
-        log.model(f"TTS quality: [bold]{value}[/bold] ({QUALITY_STEPS[value]} steps)")
+        log.model(f"TTS quality: [bold]{value}[/bold] ({_QUALITY_STEPS[value]} steps)")
         tray.refresh_menu()
 
     if speed_control:
-        tts_backend.set_num_step(QUALITY_STEPS[_current_quality()])
+        tts_backend.set_num_step(_QUALITY_STEPS[_current_quality()])
 
     concat_session = ConcatenatorSession(
         on_complete=clipboard.write_text,
@@ -422,7 +431,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
             _audio_row("input", "Microphone", recorder.set_device),
             _audio_row("output", "Speakers", tts_engine.set_device),
             *([SelectRow("Speech speed", list(speed_values), _current_speed(), _set_speed)] if speed_control else []),
-            *([SelectRow("Speech quality", list(QUALITY_VALUES), _current_quality(), _set_quality)] if speed_control else []),
+            *([SelectRow("Speech quality", list(_QUALITY_VALUES), _current_quality(), _set_quality)] if speed_control else []),
         ],
         voice=voice_controls,
     )
@@ -430,8 +439,8 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
     def _apply_gpu_profile(profile: str) -> None:
         app_settings.set_value("gpu_profile", profile)
         preset = _GPU_PRESETS[profile]
-        transcriber.set_model_size(preset["whisper"])
-        local_llm.set_model(*_LLM_MODELS[preset["llm"]])
+        transcriber.set_model_size(preset.whisper)
+        local_llm.set_model(*_LLM_MODELS[preset.llm])
         tray.refresh_menu()
 
     def _apply_whisper_model(model_size: str) -> None:
@@ -462,7 +471,7 @@ def main() -> None:  # pylint: disable=too-many-locals,too-many-statements
         speeds=speed_values if speed_control else (),
         get_speed=_current_speed if speed_control else None,
         on_set_speed=_set_speed if speed_control else None,
-        qualities=QUALITY_VALUES if speed_control else (),
+        qualities=_QUALITY_VALUES if speed_control else (),
         get_quality=_current_quality if speed_control else None,
         on_set_quality=_set_quality if speed_control else None,
         on_toggle_recording=None,

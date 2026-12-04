@@ -38,18 +38,18 @@ class ArticleScraper:
         if not self.__enabled:
             return None
         html = self.__fetch_html(url)
-        return self._extract(html, url) if html else None
+        return self.__extract(html, url) if html else None
 
     @classmethod
     def __fetch_html(cls, url: str) -> Optional[str]:
-        html = cls._load(url, solve=False)
+        html = cls.__load(url, solve=False)
         if html is not None and _has_challenge(html):
             log.model("Anti-bot challenge detected - solving it, this can take a minute or two")
-            html = cls._load(url, solve=True)
+            html = cls.__load(url, solve=True)
         return html
 
     @classmethod
-    def _load(cls, url: str, solve: bool) -> Optional[str]:
+    def __load(cls, url: str, solve: bool) -> Optional[str]:
         try:
             return _request(url, solve)
         except ImportError as exc:
@@ -68,7 +68,7 @@ class ArticleScraper:
             return None
 
     @staticmethod
-    def _extract(html: str, url: str) -> Optional[ScrapedArticle]:
+    def __extract(html: str, url: str) -> Optional[ScrapedArticle]:
         try:
             import trafilatura  # pylint: disable=import-outside-toplevel
         except ImportError:

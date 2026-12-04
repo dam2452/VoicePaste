@@ -246,7 +246,7 @@ def en_cardinal(number: int) -> str:
     return " ".join(parts) or "zero"
 
 
-def en_ordinal(number: int) -> str:
+def _en_ordinal(number: int) -> str:
     if number < 20:
         return _EN_ORDINALS[number - 1]
     if number < 30:
@@ -254,7 +254,7 @@ def en_ordinal(number: int) -> str:
     return "thirtieth"
 
 
-def en_year(year: int) -> str:
+def _en_year(year: int) -> str:
     century, rest = divmod(year, 100)
     if not rest:
         return "two thousand" if century == 20 else f"{en_cardinal(century)} hundred"
@@ -281,15 +281,25 @@ def _signed(words: str, sign: Optional[str]) -> str:
     return f"plus {words}" if sign == "+" else words
 
 
+def _date_parts(groups: dict) -> Optional[tuple]:
+    if not (groups["d"] or groups["Y"]):
+        return None
+    parts = (
+        (int(groups["D"]), int(groups["Mo"]), int(groups["Y"])) if groups["Y"]
+        else (int(groups["d"]), int(groups["mo"]), int(groups["y"]))
+    )
+    if not 1 <= parts[1] <= 12 or not 1 <= parts[0] <= 31:
+        return None
+    return parts
+
+
 def _polish_match(match: re.Match) -> Optional[str]:
     groups = match.groupdict()
+    parts = _date_parts(groups)
     if groups["d"] or groups["Y"]:
-        day, month, year = (
-            (int(groups["D"]), int(groups["Mo"]), int(groups["Y"])) if groups["Y"]
-            else (int(groups["d"]), int(groups["mo"]), int(groups["y"]))
-        )
-        if not 1 <= month <= 12 or not 1 <= day <= 31:
+        if parts is None:
             return None
+        day, month, year = parts
         return f"{pl_ordinal(day, 'gen')} {_PL_MONTHS_GEN[month - 1]} {pl_ordinal(year, 'gen')} roku"
     if groups["H"]:
         hour, minute = int(groups["H"]), int(groups["MI"])
@@ -314,11 +324,21 @@ def _polish_match(match: re.Match) -> Optional[str]:
     return _polish_number(groups["sign"], groups["int"], groups["dec"], groups["unit"])
 
 
-def _polish_number(sign: Optional[str], integer: str, decimal: Optional[str], unit: Optional[str]) -> Optional[str]:
-    if sign == "+" and len(re.sub(r"\D", "", integer)) >= 9:
+def _too_large(sign: Optional[str], integer: str) -> bool:
+    return sign == "+" and len(re.sub(r"\D", "", integer)) >= 9
+
+
+def _number_and_unit(sign: Optional[str], integer: str, unit: Optional[str]) -> Optional[tuple]:
+    if _too_large(sign, integer):
         return None
-    number = _to_int(integer)
-    unit = unit.replace(" ", "").lower() if unit else ""
+    return _to_int(integer), unit.replace(" ", "").lower() if unit else ""
+
+
+def _polish_number(sign: Optional[str], integer: str, decimal: Optional[str], unit: Optional[str]) -> Optional[str]:
+    parsed = _number_and_unit(sign, integer, unit)
+    if parsed is None:
+        return None
+    number, unit = parsed
     if unit == "r.":
         return f"{pl_ordinal(number)} rok"
     money = unit in _ZLOTY and decimal is not None and len(decimal) == 3
@@ -350,14 +370,12 @@ def _polish_suffix(number: int, decimal: Optional[str], unit: str) -> str:
 
 def _english_match(match: re.Match) -> Optional[str]:
     groups = match.groupdict()
+    parts = _date_parts(groups)
     if groups["d"] or groups["Y"]:
-        day, month, year = (
-            (int(groups["D"]), int(groups["Mo"]), int(groups["Y"])) if groups["Y"]
-            else (int(groups["d"]), int(groups["mo"]), int(groups["y"]))
-        )
-        if not 1 <= month <= 12 or not 1 <= day <= 31:
+        if parts is None:
             return None
-        return f"{_EN_MONTHS[month - 1]} {en_ordinal(day)}, {en_year(year)}"
+        day, month, year = parts
+        return f"{_EN_MONTHS[month - 1]} {_en_ordinal(day)}, {_en_year(year)}"
     if groups["H"]:
         hour, minute = int(groups["H"]), int(groups["MI"])
         if hour > 23 or minute > 59:
@@ -367,7 +385,7 @@ def _english_match(match: re.Match) -> Optional[str]:
         minutes = _digits(groups["MI"], en_cardinal) if minute < 10 else en_cardinal(minute)
         return f"{en_cardinal(hour)} {minutes}"
     if groups["ey"]:
-        return en_year(int(groups["ey"]))
+        return _en_year(int(groups["ey"]))
     if groups["r1"]:
         years = len(groups["r1"]) == 4 and len(groups["r2"]) == 4
         return None if years else f"{en_cardinal(int(groups['r1']))} to {en_cardinal(int(groups['r2']))}"
@@ -384,10 +402,10 @@ def _english_match(match: re.Match) -> Optional[str]:
 
 
 def _english_number(sign: Optional[str], integer: str, decimal: Optional[str], unit: Optional[str]) -> Optional[str]:
-    if sign == "+" and len(re.sub(r"\D", "", integer)) >= 9:
+    parsed = _number_and_unit(sign, integer, unit)
+    if parsed is None:
         return None
-    number = _to_int(integer)
-    unit = unit.replace(" ", "").lower() if unit else ""
+    number, unit = parsed
     words = en_cardinal(number)
     if decimal:
         words = f"{words} point {_digits(decimal[1:], en_cardinal)}"

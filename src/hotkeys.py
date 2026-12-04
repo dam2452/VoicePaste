@@ -6,9 +6,9 @@ from typing import (
 
 from src.env_config import get
 
-DEFAULT_PREFIX = "Ctrl+Win+Alt+"
+_DEFAULT_PREFIX = "Ctrl+Win+Alt+"
 
-KEYS = {
+_KEYS = {
     "voice": "v",
     "transcribe": "f",
     "concat": "k",
@@ -43,18 +43,18 @@ def _parse(combo: str, setting: str) -> Tuple[FrozenSet[str], str]:
     return modifiers, letter
 
 
-Binding = Tuple[FrozenSet[str], str]
+_Binding = Tuple[FrozenSet[str], str]
 
 
-def bindings(action: str) -> List[Binding]:
+def bindings(action: str) -> List[_Binding]:
     name = f"HOTKEY_{action.upper()}"
     override = get(name)
-    prefix = get("HOTKEY_PREFIX", DEFAULT_PREFIX)
-    raw = override.split(",") if override else [prefix + key for key in KEYS[action].split(",")]
+    prefix = get("HOTKEY_PREFIX", _DEFAULT_PREFIX)
+    raw = override.split(",") if override else [prefix + key for key in _KEYS[action].split(",")]
     return [_parse(combo.strip(), name if override else "HOTKEY_PREFIX") for combo in raw]
 
 
-def _shown(binding: Binding) -> str:
+def _shown(binding: _Binding) -> str:
     modifiers, letter = binding
     return "+".join([shown for family, shown in _DISPLAY if family in modifiers] + [letter.upper()])
 

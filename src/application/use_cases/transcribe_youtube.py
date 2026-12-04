@@ -20,16 +20,16 @@ class TranscribeYouTubeUseCase:
         cache: ICacheManager,
         notifier: IAppNotifier,
     ) -> None:
-        self._clipboard = clipboard
+        self.__clipboard = clipboard
         self._downloader = downloader
-        self._transcriber = transcriber
-        self._cache = cache
-        self._notifier = notifier
+        self.__transcriber = transcriber
+        self.__cache = cache
+        self.__notifier = notifier
 
     def execute(self) -> None:
         # pylint: disable=too-many-try-statements
         try:
-            url = self._clipboard.read_text().strip()
+            url = self.__clipboard.read_text().strip()
             if not url:
                 log.warn("Clipboard is empty")
                 return
@@ -38,40 +38,40 @@ class TranscribeYouTubeUseCase:
                 log.warn(f"Not a link: [dim]{url[:80]}[/dim]")
                 return
 
-            cached = self._cache.get(url)
+            cached = self.__cache.get(url)
             if cached:
-                self._clipboard.write_text(cached.text)
+                self.__clipboard.write_text(cached.text)
                 log.clip("Cached transcription copied to clipboard")
                 return
 
             log.info(f"Link: [dim]{url}[/dim]")
-            self._notifier.update_status("downloading")
+            self.__notifier.update_status("downloading")
 
             audio = self._downloader.download_audio(url)
             if not audio:
                 log.error("Audio download failed")
-                self._notifier.update_status("idle")
+                self.__notifier.update_status("idle")
                 return
 
             log.info(f"Transcribing: [italic]{audio.source_name}[/italic]")
-            self._notifier.update_status("processing")
+            self.__notifier.update_status("processing")
 
-            text = self._transcriber.transcribe(audio)
+            text = self.__transcriber.transcribe(audio)
             if text:
-                self._cache.put(
+                self.__cache.put(
                     url, CacheEntry(
                         text=text, timestamp=time.time(),
                         source_type='youtube', title=audio.source_name,
                     ),
                 )
                 log.xscr(text)
-                self._clipboard.write_text(text)
+                self.__clipboard.write_text(text)
                 log.clip(f"Copied to clipboard ({len(text)} chars)")
             else:
                 log.warn("No transcription result")
 
-            self._notifier.update_status("idle")
+            self.__notifier.update_status("idle")
 
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.error(f"YouTube transcription error: {e}")
-            self._notifier.update_status("idle")
+            self.__notifier.update_status("idle")

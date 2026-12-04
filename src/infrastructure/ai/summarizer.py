@@ -24,7 +24,7 @@ class SummarizerBackend(ABC):
 class OpenAICompatibleSummarizerBackend(SummarizerBackend):
     def __init__(self, api_url: str, api_key: str = "", model: str = "", extra_payload: Optional[dict] = None, timeout: int = 120):
         self._api_url = api_url.rstrip("/")
-        self._api_key = api_key
+        self.__api_key = api_key
         self._model = model
         self._extra_payload = extra_payload or {}
         self._timeout = timeout
@@ -33,8 +33,8 @@ class OpenAICompatibleSummarizerBackend(SummarizerBackend):
         url = f"{self._api_url}/chat/completions"
         timeout = self._timeout if isinstance(self._timeout, tuple) else (5, self._timeout)
         headers: dict = {"Content-Type": "application/json"}
-        if self._api_key:
-            headers["Authorization"] = f"Bearer {self._api_key}"
+        if self.__api_key:
+            headers["Authorization"] = f"Bearer {self.__api_key}"
 
         payload = {
             "model": self._model,
@@ -61,7 +61,7 @@ class FallbackSummarizerBackend(SummarizerBackend):
         self.__primary = primary
         self.__build_fallback = build_fallback
         self._prepare = prepare
-        self._fallback: Optional[SummarizerBackend] = None
+        self.__fallback: Optional[SummarizerBackend] = None
         self.__primary_skipped_until = 0.0
 
     def summarize(self, text: str, system_prompt: str) -> str:
@@ -82,9 +82,9 @@ class FallbackSummarizerBackend(SummarizerBackend):
         return self.__summarize_locally(text, system_prompt)
 
     def __summarize_locally(self, text: str, system_prompt: str) -> str:
-        if self._fallback is None:
-            self._fallback = self.__build_fallback()
-        return self._fallback.summarize(text, system_prompt)
+        if self.__fallback is None:
+            self.__fallback = self.__build_fallback()
+        return self.__fallback.summarize(text, system_prompt)
 
 
 def _attempt(prepare: Callable[[], bool]) -> bool:
@@ -107,14 +107,14 @@ def _short_reason(exc: Exception) -> str:
 
 class GeminiSummarizerBackend(SummarizerBackend):
     def __init__(self, api_key: str, model: str = "gemini-3-flash-preview"):
-        self._api_key = api_key
+        self.__api_key = api_key
         self._model = model
 
     def summarize(self, text: str, system_prompt: str) -> str:
         from google.genai import types  # pylint: disable=import-outside-toplevel
 
         config = types.GenerateContentConfig(system_instruction=system_prompt)
-        response = gemini_generate(self._api_key, self._model, text, config)
+        response = gemini_generate(self.__api_key, self._model, text, config)
         return response.text.strip()
 
 

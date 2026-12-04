@@ -18,7 +18,7 @@ class AudioRecorder:
         self._is_recording = False
         self._audio_data = []
         self._stream = None
-        self._lock = threading.Lock()
+        self.__lock = threading.Lock()
         self._device_id = device_id if device_id is not None else self.__find_input_device()
         self.device_sample_rate = self.__get_device_sample_rate()
         log.audio_info(f"Native: {self.device_sample_rate} Hz -> Whisper: {self._target_sample_rate} Hz")
@@ -39,7 +39,7 @@ class AudioRecorder:
             return None
 
     def start_recording(self) -> None:
-        with self._lock:
+        with self.__lock:
             if self._is_recording:
                 return
             self._is_recording = True
@@ -67,7 +67,7 @@ class AudioRecorder:
             raise RuntimeError(f"Failed to start audio recording: {e}") from e
 
     def stop_recording(self) -> Optional[AudioData]:
-        with self._lock:
+        with self.__lock:
             if not self._is_recording:
                 return None
             self._is_recording = False

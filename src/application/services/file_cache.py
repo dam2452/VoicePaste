@@ -24,19 +24,19 @@ class TtlFileCache:
 
     def __init__(self, profile: Optional[Callable[[], str]] = None) -> None:
         self._index: Dict[str, float] = {}
-        self._lock = threading.Lock()
-        self._cleanup_timer: Optional[threading.Timer] = None
+        self.__lock = threading.Lock()
+        self.__cleanup_timer: Optional[threading.Timer] = None
         self.__profile = profile or (lambda: "")
         self._CACHE_DIR.mkdir(exist_ok=True)
         self.__load_index()
 
-    def _key(self, text: str) -> str:
+    def __key(self, text: str) -> str:
         profile = self.__profile()
         return hashlib.sha256((f"{profile}\n{text}" if profile else text).encode('utf-8')).hexdigest()
 
     def get(self, text: str, default: Optional[Any] = None) -> Any:
-        key = self._key(text)
-        with self._lock:
+        key = self.__key(text)
+        with self.__lock:
             stamp = self._index.get(key)
             if stamp is None:
                 return default
@@ -52,17 +52,17 @@ class TtlFileCache:
         return self._read(path)
 
     def put(self, text: str, value: Any, ext: Optional[str] = None) -> Any:
-        key = self._key(text)
+        key = self.__key(text)
         path = self._CACHE_DIR / f"{key}{self._EXT if ext is None else ext}"
         self._write(path, value)
-        with self._lock:
+        with self.__lock:
             self._index[key] = time.time()
             self._save_index()
-        self._schedule_cleanup()
+        self.__schedule_cleanup()
         return self._read(path)
 
     def shutdown(self) -> None:
-        ttl_timer.cancel(self._cleanup_timer)
+        ttl_timer.cancel(self.__cleanup_timer)
 
     def __first(self, key: str) -> Optional[Path]:
         return next(iter(path for path in self._CACHE_DIR.glob(f"{key}.*") if path.is_file()), None)
@@ -82,18 +82,18 @@ class TtlFileCache:
             del self._index[key]
         self._save_index()
 
-    def _schedule_cleanup(self) -> None:
-        self._cleanup_timer = ttl_timer.restart(self._cleanup_timer, self._TTL, self._cleanup_expired)
+    def __schedule_cleanup(self) -> None:
+        self.__cleanup_timer = ttl_timer.restart(self.__cleanup_timer, self._TTL, self.__cleanup_expired)
 
-    def _cleanup_expired(self) -> None:
-        with self._lock:
+    def __cleanup_expired(self) -> None:
+        with self.__lock:
             now = time.time()
             expired = [k for k, ts in self._index.items() if now - ts >= self._TTL]
             for key in expired:
                 self.__evict(key)
                 log.info(f"{self._LABEL} cache expired: [dim]{key[:12]}...[/dim]")
         if self._index:
-            self._schedule_cleanup()
+            self.__schedule_cleanup()
 
     def __load_index(self) -> None:
         try:

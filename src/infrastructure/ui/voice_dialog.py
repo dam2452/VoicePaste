@@ -30,8 +30,8 @@ from src.infrastructure.ui.dialog_utils import (
     setup_window,
 )
 
-MAX_RECORD_SECONDS = 15
-MIN_RECORD_SECONDS = 2
+_MAX_RECORD_SECONDS = 15
+_MIN_RECORD_SECONDS = 2
 
 
 class VoiceDialog(SingleWindow):
@@ -49,7 +49,7 @@ class VoiceDialog(SingleWindow):
         self._stream = None
         self.__frames = []
         self.__timer = None
-        self._rate = 48000
+        self.__rate = 48000
         self.__record_btn = None
         self.__audio_status = None
 
@@ -118,7 +118,7 @@ class VoiceDialog(SingleWindow):
                 status.configure(text="Saving - this takes a moment...", text_color=DIM)
                 save_btn.configure(state="disabled")
                 threading.Thread(
-                    target=self._save, args=(name, self.__recorded, ref_entry.get().strip(), report), daemon=True,
+                    target=self.__save, args=(name, self.__recorded, ref_entry.get().strip(), report), daemon=True,
                 ).start()
 
         btn_row = ctk.CTkFrame(content, fg_color=BG)
@@ -137,7 +137,7 @@ class VoiceDialog(SingleWindow):
         name_entry.focus()
         win.mainloop()
 
-    def _save(self, name: str, audio: str, ref_text: str, report) -> None:
+    def __save(self, name: str, audio: str, ref_text: str, report) -> None:
         try:
             saved = self.__on_save(name, audio, ref_text)
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -165,10 +165,10 @@ class VoiceDialog(SingleWindow):
             import sounddevice as sd  # pylint: disable=import-outside-toplevel
 
             device = self.__input_device()
-            self._rate = int(sd.query_devices(device)["default_samplerate"])
+            self.__rate = int(sd.query_devices(device)["default_samplerate"])
             self.__frames = []
             self._stream = sd.InputStream(
-                samplerate=self._rate, channels=1, dtype="int16", device=device, callback=self.__collect,
+                samplerate=self.__rate, channels=1, dtype="int16", device=device, callback=self.__collect,
             )
             self._stream.start()
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -177,9 +177,9 @@ class VoiceDialog(SingleWindow):
             return
         self.__record_btn.configure(text="Stop", fg_color=ERROR, text_color=BG, hover_color="#f5a3b5")
         self.__audio_status.configure(
-            text=f"Recording - speak now (stops after {MAX_RECORD_SECONDS} s)", text_color=ACCENT,
+            text=f"Recording - speak now (stops after {_MAX_RECORD_SECONDS} s)", text_color=ACCENT,
         )
-        self.__timer = self._window.after(MAX_RECORD_SECONDS * 1000, lambda: self.__stop_recording(save=True))
+        self.__timer = self._window.after(_MAX_RECORD_SECONDS * 1000, lambda: self.__stop_recording(save=True))
 
     def __collect(self, indata, _frames, _time_info, _status) -> None:
         self.__frames.append(indata.copy())
@@ -196,15 +196,15 @@ class VoiceDialog(SingleWindow):
         if not save:
             return
         self.__record_btn.configure(text="Record", fg_color=SURFACE, text_color=FG, hover_color="#3a3a5c")
-        seconds = sum(len(frame) for frame in self.__frames) / self._rate
-        if seconds < MIN_RECORD_SECONDS:
+        seconds = sum(len(frame) for frame in self.__frames) / self.__rate
+        if seconds < _MIN_RECORD_SECONDS:
             self.__audio_status.configure(text="Recording too short - say a full sentence", text_color=ERROR)
             return
         import numpy as np  # pylint: disable=import-outside-toplevel
         from scipy.io import wavfile  # pylint: disable=import-outside-toplevel
 
         path = os.path.join(tempfile.gettempdir(), "aitoys_voice_sample.wav")
-        wavfile.write(path, self._rate, np.concatenate(self.__frames)[:, 0])
+        wavfile.write(path, self.__rate, np.concatenate(self.__frames)[:, 0])
         self.__set_audio(path)
 
     @staticmethod

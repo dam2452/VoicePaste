@@ -37,7 +37,7 @@ def is_polish(text: str) -> bool:
 
 class SpeechNormalizer:
     def __init__(self, summarizer, system_prompt: str, system_prompt_en: str = "", chunk_size: int = _CHUNK_SIZE) -> None:
-        self._summarizer = summarizer
+        self.__summarizer = summarizer
         self._system_prompt = system_prompt
         self.__system_prompt_en = system_prompt_en
         self.__chunk_size = chunk_size
@@ -60,7 +60,7 @@ class SpeechNormalizer:
     def _prepare(self, text: str, prompt: str, polish: bool) -> str:
         best: Tuple[str, List[str]] = ("", [])
         for attempt in range(_ATTEMPTS):
-            result = self._summarizer.summarize(text, prompt)
+            result = self.__summarizer.summarize(text, prompt)
             typos = number_typos(result, text, polish)
             if not typos:
                 return result
