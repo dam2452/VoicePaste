@@ -16,8 +16,9 @@ Voice-to-text application with real-time transcription, TTS playback, and automa
 - **Summarize** - Press Ctrl+Win+Alt+S to summarize clipboard content via LLM
 - **Batch processing** - Select and transcribe multiple files at once, each cached separately
 - **File Concatenator** - Press Ctrl+Win+Alt+K to concatenate source files for LLM context
-- **Real-time transcription** - Using OpenAI Whisper Turbo model
+- **Real-time transcription** - OpenAI Whisper (Turbo by default, Large-v3 on high-end GPUs)
 - **GPU acceleration** - CUDA support for fast transcription (CPU fallback available)
+- **GPU profiles** - one preset for 12 GB cards (Whisper Turbo + Gemma 4 12B) and one for 24 GB (Whisper Large-v3 + Gemma 4 26B-A4B), each component switchable in the tray menu
 - **Automatic clipboard** - Transcribed text instantly available for pasting
 - **Persistent caching** - All transcriptions cached 24h, survives restarts (avoid re-processing)
 - **System tray integration** - Runs quietly in background with functional menu
@@ -177,27 +178,30 @@ python main.py --keep-model-loaded
 ```
 
 ### 🎮 GPU Profile
-Choose quality settings based on your GPU:
+Pick the preset matching your GPU - it selects the Whisper and summarization LLM models:
 
 ```bash
-# Standard profile (RTX 2080S 8GB) - default
+# Standard profile (12 GB VRAM, e.g. RTX 3060) - default
 python main.py --gpu-profile standard
 
-# High-End profile (RTX 3090+ 24GB) - maximum quality
+# High-End profile (24 GB VRAM, e.g. RTX 3090) - best quality
 python main.py --gpu-profile high_end
 ```
 
-**Standard profile (8GB VRAM):**
-- beam_size=5, patience=1.0, temperature=0.0
-- Good quality, fast transcription
-- Recommended for RTX 2060, 2070, 2080, 3060, 3070
+**Standard profile (12 GB VRAM):**
+- Whisper Turbo (fast, good quality)
+- Gemma 4 12B for summarization and speech preparation
+- Recommended for RTX 3060, 4060, 5060 and similar
 
-**High-End profile (24GB VRAM):**
-- beam_size=10, patience=1.5, temperature=0.0
-- Maximum quality, **same speed or faster** (better beam search)
-- Recommended for RTX 3090, 4090, A5000, A6000
+**High-End profile (24 GB VRAM):**
+- Whisper Large-v3 (best accuracy, notably better on Polish)
+- Gemma 4 26B-A4B for summarization and speech preparation
+- Recommended for RTX 3090, 4090, 5090
 
-You can also change GPU profile from system tray menu.
+You can also switch the profile in the tray menu (right-click → GPU profile), and override each
+component independently: tray → **Whisper model** (Turbo / Large-v3) and tray → **Prep LLM**
+(Gemma 4 12B / 26B-A4B). The choices are saved in `%LOCALAPPDATA%\AIToys\settings.json`.
+Transcription uses beam_size=5 regardless of the profile.
 
 ### ⌨️ Skróty
 
@@ -233,7 +237,7 @@ Zmienną `HOTKEY_<AKCJA>` można nadpisać każdą akcję: `VOICE`, `TRANSCRIBE`
 Works with YouTube and with any other site supported by yt-dlp. The hotkey is the same as for local files: the app picks the path from the clipboard content.
 
 1. 📋 Copy the media URL to clipboard
-2. ⌨️ Press `Ctrl+Win+Alt+F` - downloading starts (icon turns purple)
+2. ⌨️ Press `Ctrl+Win+Alt+F` - downloading starts (icon turns blue)
 3. ⏳ Wait for download and transcription (icon shows download arrow)
 4. 📝 Transcription automatically copied to clipboard
 5. ✨ Paste anywhere with `Ctrl+V`
@@ -305,14 +309,14 @@ python src/infrastructure/ui/file_concatenator.py --gui
 <file content>
 ```
 
-**Icon colors:** green ready -> red recording -> purple downloading -> blue processing -> orange speaking -> green ready
+**Icon colors:** dark ready -> red recording -> blue downloading -> orange processing -> purple speaking -> dark ready
 
 ### Read Aloud (TTS)
 
 Listen to clipboard content through text-to-speech.
 
 1. Copy any text to clipboard
-2. Press `Ctrl+Win+Alt+L` - TTS starts (icon turns orange)
+2. Press `Ctrl+Win+Alt+L` - TTS starts (icon turns purple)
 3. Press `Ctrl+Win+Alt+L` again to stop playback
 
 **Audio file instead of playback (`Ctrl+Win+Alt+A`):**
@@ -321,7 +325,7 @@ Listen to clipboard content through text-to-speech.
 2. Press `Ctrl+Win+Alt+A` - audio is generated (not played) and the clipboard now holds the file
 3. Paste it into Discord, Telegram, Teams etc. with `Ctrl+V`
 
-The file is named after the first words of the text (`To-jest-test_20261127-140312.m4a`) and saved in `%TEMP%\aitoys_audio`.
+The file is named after the first keywords of the text - filler words are dropped (`raport-przeglądzie-protokołu-sieci_20261205-140312.m4a`) and saved in `%TEMP%\aitoys_audio`.
 
 **Audio format:** Files are encoded with FFmpeg to `m4a` (AAC 64k) by default - a fraction of the WAV size with no audible quality loss. Set `TTS_AUDIO_FORMAT` to `wav`, `flac` (lossless), `opus` or `mp3` to change it. Cached audio saved as WAV during playback is converted too. FFmpeg must be installed (see installation steps).
 
